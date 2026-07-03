@@ -18,9 +18,9 @@ struct GeneralSettingsView: View {
 
             Section("Language") {
                 Picker("Spoken language", selection: $prefs.language) {
-                    Text("Auto-detect").tag(Language.autoCode)
+                    Text("Auto-detect").tag(SpokenLanguage.autoCode)
                     Divider()
-                    ForEach(Language.common) { language in
+                    ForEach(SpokenLanguage.common) { language in
                         Text(language.name).tag(language.code)
                     }
                 }

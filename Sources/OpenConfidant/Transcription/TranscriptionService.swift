@@ -33,17 +33,43 @@ final class TranscriptionService {
         language: String,
         onStatus: ((String) -> Void)? = nil
     ) async throws -> String {
-        let engine = engine(for: kind)
+        let engine = try await prepared(kind: kind, model: model, onStatus: onStatus)
+        onStatus?("Transcribing…")
+        return try await engine.transcribe(samples: samples, language: requestedLanguage(language))
+    }
 
+    /// Transcribe an audio file directly (engine streams it — no full in-memory
+    /// decode), loading the model first if necessary.
+    func transcribeFile(
+        url: URL,
+        engine kind: TranscriptionEngineKind,
+        model: String,
+        language: String,
+        onStatus: ((String) -> Void)? = nil
+    ) async throws -> String {
+        let engine = try await prepared(kind: kind, model: model, onStatus: onStatus)
+        onStatus?("Transcribing…")
+        return try await engine.transcribe(fileURL: url, language: requestedLanguage(language))
+    }
+
+    // MARK: Private
+
+    private func prepared(
+        kind: TranscriptionEngineKind,
+        model: String,
+        onStatus: ((String) -> Void)?
+    ) async throws -> TranscriptionEngine {
+        let engine = engine(for: kind)
         if engine.loadedModel != model {
             isLoadingModel = true
             defer { isLoadingModel = false }
             onStatus?("Preparing \(kind.displayName) model \"\(model)\" (first use downloads it)…")
             try await engine.load(model: model, progress: nil)
         }
+        return engine
+    }
 
-        onStatus?("Transcribing…")
-        let requestedLanguage = (language == Language.autoCode) ? nil : language
-        return try await engine.transcribe(samples: samples, language: requestedLanguage)
+    private func requestedLanguage(_ language: String) -> String? {
+        language == SpokenLanguage.autoCode ? nil : language
     }
 }

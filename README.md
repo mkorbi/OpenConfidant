@@ -103,17 +103,18 @@ Sources/OpenConfidant/
 5. **Transcribe files:** menu bar → *Transcribe Files…* → drag audio files onto the
    drop zone; they process one by one.
 
-## Known limitations (v0.1)
+## Notes & limitations
 
-- Whisper "installed" badges reflect models downloaded via the app; a model
-  auto-downloaded on first dictation still works but may not show a checkmark
-  until re-downloaded from the Models tab.
-- Parakeet uses automatic language detection; the app's language setting only
-  applies to Whisper.
-- Dropped files are decoded fully into memory before transcription — fine for
-  clips, heavy for very long recordings.
-- Menu-bar-button recording pastes into the previously-focused app, which may not
-  be what you expect; the global shortcut is the primary flow.
+- **Model badges** update whenever a model loads — including one that
+  auto-downloads on first dictation — not only when downloaded from the Models
+  tab. (Models downloaded by a *different* app aren't detected until first load.)
+- **Parakeet language:** the language setting is forwarded to Parakeet for the
+  languages FluidAudio supports (≈30, mostly European); other codes fall back to
+  its automatic detection. Whisper honours the full language list.
+- **File transcription streams** through the engines (WhisperKit `audioPath` /
+  FluidAudio `url`), so large files are not loaded fully into memory.
+- **Menu-bar dictation** re-activates the app you were last working in before
+  pasting, so the transcript lands there rather than in OpenConfidant.
 
 ## License
 

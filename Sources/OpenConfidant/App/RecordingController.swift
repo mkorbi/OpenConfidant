@@ -14,6 +14,7 @@ final class RecordingController {
     private let appState: AppState
     private let preferences: Preferences
     private let shortcuts: ShortcutManager
+    private let frontmostApp = FrontmostAppTracker()
 
     /// Whether the global shortcut listener is currently active.
     private(set) var shortcutsEnabled = false
@@ -145,8 +146,12 @@ final class RecordingController {
     private func deliver(_ text: String) {
         guard !text.isEmpty else { return }
         if preferences.pasteTranscript {
-            // Keep our text on the clipboard too when the user asked to copy it.
-            TextInserter.paste(text, restoreClipboard: !preferences.copyToClipboard)
+            // Keep our text on the clipboard too when the user asked to copy it,
+            // and target the app the user was working in.
+            TextInserter.paste(
+                text,
+                restoreClipboard: !preferences.copyToClipboard,
+                activating: frontmostApp.lastExternalApp)
         } else if preferences.copyToClipboard {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)

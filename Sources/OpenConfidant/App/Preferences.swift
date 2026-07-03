@@ -22,7 +22,7 @@ final class Preferences {
         didSet { defaults.set(recordingMode.rawValue, forKey: Keys.recordingMode) }
     }
 
-    /// ISO 639-1 code, or `Language.autoCode` for auto-detection.
+    /// ISO 639-1 code, or `SpokenLanguage.autoCode` for auto-detection.
     var language: String {
         didSet { defaults.set(language, forKey: Keys.language) }
     }
@@ -68,7 +68,7 @@ final class Preferences {
         self.defaults = defaults
         engine = TranscriptionEngineKind(rawValue: defaults.string(forKey: Keys.engine) ?? "") ?? .whisper
         recordingMode = RecordingMode(rawValue: defaults.string(forKey: Keys.recordingMode) ?? "") ?? .toggle
-        language = defaults.string(forKey: Keys.language) ?? Language.autoCode
+        language = defaults.string(forKey: Keys.language) ?? SpokenLanguage.autoCode
         whisperModel = defaults.string(forKey: Keys.whisperModel) ?? "base"
         parakeetModel = defaults.string(forKey: Keys.parakeetModel) ?? "v3"
         pasteTranscript = defaults.object(forKey: Keys.pasteTranscript) as? Bool ?? true

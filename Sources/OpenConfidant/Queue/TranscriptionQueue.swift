@@ -62,13 +62,9 @@ final class TranscriptionQueue {
 
     private func process(id: UUID, url: URL) async {
         do {
-            // Decode off the main actor so the UI stays responsive.
-            let samples = try await Task.detached(priority: .userInitiated) {
-                try AudioFileLoader.loadSamples(url: url)
-            }.value
-
-            let text = try await transcription.transcribe(
-                samples: samples,
+            // The engine decodes/streams the file itself — no full in-memory load.
+            let text = try await transcription.transcribeFile(
+                url: url,
                 engine: preferences.engine,
                 model: preferences.activeModelIdentifier,
                 language: preferences.language)

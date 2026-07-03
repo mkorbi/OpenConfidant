@@ -13,6 +13,10 @@ protocol TranscriptionEngine: AnyObject {
     /// Transcribe 16 kHz mono Float samples. `language` is an ISO 639-1 code, or
     /// nil to auto-detect.
     func transcribe(samples: [Float], language: String?) async throws -> String
+
+    /// Transcribe an audio file directly, letting the engine stream/decode it
+    /// (avoids loading the whole file into memory). `language` as above.
+    func transcribe(fileURL: URL, language: String?) async throws -> String
 }
 
 enum TranscriptionError: LocalizedError {

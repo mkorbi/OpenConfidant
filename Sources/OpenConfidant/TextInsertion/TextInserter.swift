@@ -6,8 +6,10 @@ import CoreGraphics
 /// field) and reuses the Accessibility permission the global shortcut needs.
 enum TextInserter {
     /// Paste `text` into the frontmost app. When `restoreClipboard` is true the
-    /// previous clipboard contents are put back shortly after.
-    static func paste(_ text: String, restoreClipboard: Bool) {
+    /// previous clipboard contents are put back shortly after. If `activating` is
+    /// provided and not already frontmost, that app is brought forward first (so
+    /// menu-bar-initiated dictation lands in the user's app, not OpenConfidant).
+    static func paste(_ text: String, restoreClipboard: Bool, activating app: NSRunningApplication? = nil) {
         guard !text.isEmpty else { return }
 
         let pasteboard = NSPasteboard.general
@@ -16,16 +18,25 @@ enum TextInserter {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
 
-        synthesizeCommandV()
-
-        if restoreClipboard {
-            // Let the target app read our text before we restore the clipboard.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                pasteboard.clearContents()
-                if let previous {
-                    pasteboard.setString(previous, forType: .string)
+        let performPaste = {
+            synthesizeCommandV()
+            if restoreClipboard {
+                // Let the target app read our text before we restore the clipboard.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    pasteboard.clearContents()
+                    if let previous {
+                        pasteboard.setString(previous, forType: .string)
+                    }
                 }
             }
+        }
+
+        if let app, !app.isActive {
+            app.activate()
+            // Give the app a moment to become key before we synthesize ⌘V.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: performPaste)
+        } else {
+            performPaste()
         }
     }
 

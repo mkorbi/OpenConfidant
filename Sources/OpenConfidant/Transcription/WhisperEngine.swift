@@ -15,18 +15,36 @@ final class WhisperEngine: TranscriptionEngine {
         let pipe = try await WhisperKit(config)
         whisperKit = pipe
         loadedModel = model
+
+        var info: [String: Any] = [
+            "engine": TranscriptionEngineKind.whisper.rawValue,
+            "model": model,
+        ]
+        if let path = pipe.modelFolder?.path { info["path"] = path }
+        NotificationCenter.default.post(name: .modelDidLoad, object: nil, userInfo: info)
     }
 
     func transcribe(samples: [Float], language: String?) async throws -> String {
         guard let whisperKit else { throw TranscriptionError.notLoaded }
         guard !samples.isEmpty else { throw TranscriptionError.emptyAudio }
 
-        let options = DecodingOptions(
-            task: .transcribe,
-            language: language          // nil ⇒ WhisperKit auto-detects
-        )
-        let results = try await whisperKit.transcribe(audioArray: samples, decodeOptions: options)
-        return results
+        let results = try await whisperKit.transcribe(audioArray: samples, decodeOptions: options(language: language))
+        return joinedText(results)
+    }
+
+    func transcribe(fileURL: URL, language: String?) async throws -> String {
+        guard let whisperKit else { throw TranscriptionError.notLoaded }
+        let results = try await whisperKit.transcribe(audioPath: fileURL.path, decodeOptions: options(language: language))
+        return joinedText(results)
+    }
+
+    // nil language ⇒ WhisperKit auto-detects.
+    private func options(language: String?) -> DecodingOptions {
+        DecodingOptions(task: .transcribe, language: language)
+    }
+
+    private func joinedText(_ results: [TranscriptionResult]) -> String {
+        results
             .map(\.text)
             .joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
