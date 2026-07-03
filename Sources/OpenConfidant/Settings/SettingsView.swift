@@ -8,7 +8,7 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
 
             EngineSettingsView()
-                .tabItem { Label("Engines & Models", systemImage: "cpu") }
+                .tabItem { Label("Model", systemImage: "cpu") }
 
             ShortcutsSettingsView()
                 .tabItem { Label("Shortcuts", systemImage: "keyboard") }

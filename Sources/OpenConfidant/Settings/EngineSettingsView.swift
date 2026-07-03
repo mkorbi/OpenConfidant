@@ -5,53 +5,25 @@ struct EngineSettingsView: View {
     @Environment(ModelManager.self) private var models
 
     var body: some View {
-        @Bindable var prefs = preferences
-
         Form {
-            Section("Active engine") {
-                Picker("Engine", selection: $prefs.engine) {
-                    ForEach(TranscriptionEngineKind.allCases) { engine in
-                        Text(engine.displayName).tag(engine)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-
-                Text(prefs.engine.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
             Section {
-                ForEach(ModelCatalog.models(for: prefs.engine)) { model in
+                ForEach(ModelCatalog.models(for: preferences.engine)) { model in
                     ModelRow(
                         model: model,
-                        isActive: activeModelID == model.id,
+                        isActive: preferences.whisperModel == model.id,
                         state: models.state(for: model),
-                        onSelect: { select(model) },
+                        onSelect: { preferences.whisperModel = model.id },
                         onDownload: { models.download(model) },
                         onRemove: { models.remove(model) })
                 }
             } header: {
-                Text("\(prefs.engine.displayName) models")
+                Text("Whisper models")
             } footer: {
-                Text("Pick the active model, then download it. The active model runs your dictation and file transcriptions; on first use it downloads automatically if you haven't already.")
+                Text("On-device transcription with OpenAI Whisper (via WhisperKit). Pick the active model, then download it — on first use it downloads automatically if you haven't already. Larger models are more accurate but slower.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .onChange(of: prefs.engine) { models.refreshAll() }
-    }
-
-    private var activeModelID: String {
-        preferences.engine == .whisper ? preferences.whisperModel : preferences.parakeetModel
-    }
-
-    private func select(_ model: ModelInfo) {
-        if preferences.engine == .whisper {
-            preferences.whisperModel = model.id
-        } else {
-            preferences.parakeetModel = model.id
-        }
     }
 }
 

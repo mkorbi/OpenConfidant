@@ -59,7 +59,7 @@ struct OnboardingView: View {
                 .foregroundStyle(Color.accentColor)
             Text("Welcome to OpenConfidant")
                 .font(.title2.bold())
-            Text("On-device dictation with Whisper and Parakeet. Two quick permissions and you're set.")
+            Text("On-device dictation with Whisper. Two quick permissions and you're set.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

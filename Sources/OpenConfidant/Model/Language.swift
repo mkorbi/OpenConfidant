@@ -2,11 +2,11 @@ import Foundation
 
 /// A spoken language the transcription engines can target.
 ///
-/// `code` is an ISO 639-1 code (the identifier Whisper/Parakeet expect).
+/// `code` is an ISO 639-1 code (the identifier Whisper expects).
 /// The special ``SpokenLanguage/autoCode`` value means "detect automatically".
 ///
-/// Named `SpokenLanguage` (not `Language`) to avoid clashing with FluidAudio's
-/// own `Language` type in the Parakeet engine.
+/// Named `SpokenLanguage` (not `Language`) to avoid ambiguity with library
+/// `Language` types.
 struct SpokenLanguage: Identifiable, Hashable {
     let code: String
     let name: String

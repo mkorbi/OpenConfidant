@@ -1,6 +1,6 @@
 # OpenConfidant
 
-A macOS menu-bar app for **real-time, on-device audio transcription** using Whisper and Parakeet.
+A macOS menu-bar app for **real-time, on-device audio transcription** using Whisper.
 
 > Status: **feature-complete v0.1.** All planned features are implemented and the
 > app builds and launches. The pieces that need real hardware/permissions to
@@ -11,7 +11,7 @@ A macOS menu-bar app for **real-time, on-device audio transcription** using Whis
 ## Features (target)
 
 - 🎙️ Real-time audio recording and transcription
-- 🧠 Two engines — **Whisper** (via [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift)) and **Parakeet** (via [FluidAudio](https://github.com/FluidInference/FluidAudio)) — with in-app model downloads
+- 🧠 **Whisper** transcription (via [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift)) — download models directly from the app
 - ⌨️ Global keyboard shortcuts — key combos or a single modifier (Left ⌘, Right ⌥, Fn)
 - ✊ Hold-to-record mode — hold to record, release to stop
 - 📁 Drag & drop audio files with queue processing
@@ -64,7 +64,7 @@ Sources/OpenConfidant/
 ├── App/           OpenConfidantApp (@main), AppDelegate, AppState, Preferences
 ├── Model/         CoreTypes (engine/mode/state enums), Language
 ├── MenuBar/       MenuBarView — the menu-bar popover
-├── Settings/      Tabbed preferences (General, Engines & Models, Shortcuts, Microphone)
+├── Settings/      Tabbed preferences (General, Model, Shortcuts, Microphone)
 └── Resources/     Info.plist, entitlements
 ```
 
@@ -81,7 +81,7 @@ Sources/OpenConfidant/
 | 1 | Xcode project & build config | ✅ done |
 | 2 | Menu-bar shell, state, settings | ✅ done |
 | 3 | Audio recording + microphone selection | ✅ done |
-| 4 | Transcription engines (Whisper + Parakeet) | ✅ done |
+| 4 | Transcription engine (Whisper) | ✅ done |
 | 5 | Model catalog, download & management | ✅ done |
 | 6 | Global shortcuts & recording modes | ✅ done |
 | 7 | Text insertion into focused app | ✅ done |
@@ -93,8 +93,8 @@ Sources/OpenConfidant/
    waveform icon appears in the menu bar, and a **welcome walkthrough** opens on
    first launch to guide you through permissions and downloading a model. (Reopen
    it any time from Settings → *General* → "Show the welcome walkthrough".)
-2. **Download a model:** menu bar → Settings → *Engines & Models* → pick an engine,
-   select a model, click **Download** (start with Whisper *Base*).
+2. **Download a model:** menu bar → Settings → *Model* → select a model, click
+   **Download** (start with *Base*).
 3. **Grant permissions when asked:**
    - *Microphone* — on first recording.
    - *Accessibility* (Settings → *Shortcuts* → **Enable…**) — for the global
@@ -111,11 +111,8 @@ Sources/OpenConfidant/
 - **Model badges** update whenever a model loads — including one that
   auto-downloads on first dictation — not only when downloaded from the Models
   tab. (Models downloaded by a *different* app aren't detected until first load.)
-- **Parakeet language:** the language setting is forwarded to Parakeet for the
-  languages FluidAudio supports (≈30, mostly European); other codes fall back to
-  its automatic detection. Whisper honours the full language list.
-- **File transcription streams** through the engines (WhisperKit `audioPath` /
-  FluidAudio `url`), so large files are not loaded fully into memory.
+- **File transcription streams** through WhisperKit (`transcribe(audioPath:)`),
+  so large files are not loaded fully into memory.
 - **Menu-bar dictation** re-activates the app you were last working in before
   pasting, so the transcript lands there rather than in OpenConfidant.
 

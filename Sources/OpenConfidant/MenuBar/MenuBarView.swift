@@ -8,19 +8,10 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        @Bindable var prefs = preferences
-
         VStack(alignment: .leading, spacing: 12) {
             header
 
             Divider()
-
-            Picker("Engine", selection: $prefs.engine) {
-                ForEach(TranscriptionEngineKind.allCases) { engine in
-                    Text(engine.displayName).tag(engine)
-                }
-            }
-            .pickerStyle(.segmented)
 
             microphonePicker
 

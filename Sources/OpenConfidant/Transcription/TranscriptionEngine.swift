@@ -1,7 +1,7 @@
 import Foundation
 
-/// A speech-to-text backend. Concrete engines wrap WhisperKit / FluidAudio and
-/// keep their heavy library imports isolated to their own files.
+/// A speech-to-text backend. Concrete engines wrap their library (WhisperKit)
+/// and keep the heavy import isolated to their own file.
 protocol TranscriptionEngine: AnyObject {
     /// The model identifier currently loaded, or nil if none.
     var loadedModel: String? { get }

@@ -1,23 +1,21 @@
 import Foundation
 
-/// Which speech-to-text backend is active.
+/// Which speech-to-text backend is active. Currently Whisper is the only engine;
+/// the enum + `TranscriptionEngine` protocol are kept as an extension point.
 enum TranscriptionEngineKind: String, CaseIterable, Identifiable, Codable {
     case whisper
-    case parakeet
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
-        case .whisper:  return "Whisper"
-        case .parakeet: return "Parakeet"
+        case .whisper: return "Whisper"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .whisper:  return "OpenAI Whisper via WhisperKit (CoreML)"
-        case .parakeet: return "NVIDIA Parakeet via FluidAudio (CoreML)"
+        case .whisper: return "OpenAI Whisper via WhisperKit (CoreML, on-device)"
         }
     }
 }

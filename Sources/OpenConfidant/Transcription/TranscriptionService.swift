@@ -7,15 +7,13 @@ import Observation
 @Observable
 final class TranscriptionService {
     private let whisper = WhisperEngine()
-    private let parakeet = ParakeetEngine()
 
     /// True while a model is being downloaded/loaded (first use of an engine).
     private(set) var isLoadingModel = false
 
     private func engine(for kind: TranscriptionEngineKind) -> TranscriptionEngine {
         switch kind {
-        case .whisper:  return whisper
-        case .parakeet: return parakeet
+        case .whisper: return whisper
         }
     }
 

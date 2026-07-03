@@ -32,11 +32,6 @@ final class Preferences {
         didSet { defaults.set(whisperModel, forKey: Keys.whisperModel) }
     }
 
-    /// Selected Parakeet model version identifier.
-    var parakeetModel: String {
-        didSet { defaults.set(parakeetModel, forKey: Keys.parakeetModel) }
-    }
-
     /// Paste the transcript into the frontmost app after transcribing.
     var pasteTranscript: Bool {
         didSet { defaults.set(pasteTranscript, forKey: Keys.pasteTranscript) }
@@ -75,7 +70,6 @@ final class Preferences {
         recordingMode = RecordingMode(rawValue: defaults.string(forKey: Keys.recordingMode) ?? "") ?? .toggle
         language = defaults.string(forKey: Keys.language) ?? SpokenLanguage.autoCode
         whisperModel = defaults.string(forKey: Keys.whisperModel) ?? "base"
-        parakeetModel = defaults.string(forKey: Keys.parakeetModel) ?? "v3"
         pasteTranscript = defaults.object(forKey: Keys.pasteTranscript) as? Bool ?? true
         copyToClipboard = defaults.object(forKey: Keys.copyToClipboard) as? Bool ?? true
         playFeedbackSound = defaults.object(forKey: Keys.playFeedbackSound) as? Bool ?? true
@@ -89,11 +83,10 @@ final class Preferences {
         hasCompletedOnboarding = defaults.bool(forKey: Keys.hasCompletedOnboarding)
     }
 
-    /// The model identifier for whichever engine is currently active.
+    /// The model identifier for the active engine.
     var activeModelIdentifier: String {
         switch engine {
-        case .whisper:  return whisperModel
-        case .parakeet: return parakeetModel
+        case .whisper: return whisperModel
         }
     }
 
@@ -102,7 +95,6 @@ final class Preferences {
         static let recordingMode = "recordingMode"
         static let language = "language"
         static let whisperModel = "whisperModel"
-        static let parakeetModel = "parakeetModel"
         static let pasteTranscript = "pasteTranscript"
         static let copyToClipboard = "copyToClipboard"
         static let playFeedbackSound = "playFeedbackSound"

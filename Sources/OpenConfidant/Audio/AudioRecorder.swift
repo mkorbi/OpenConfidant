@@ -4,7 +4,7 @@ import CoreAudio
 import AudioToolbox
 
 /// Captures microphone audio with `AVAudioEngine`, resampling on the fly to the
-/// 16 kHz mono Float32 stream both Whisper and Parakeet expect.
+/// 16 kHz mono Float32 stream Whisper expects.
 final class AudioRecorder {
     /// Target sample rate for the transcription engines.
     static let sampleRate: Double = 16_000
