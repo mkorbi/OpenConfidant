@@ -1,0 +1,24 @@
+# Xcode / generated project (XcodeGen is the source of truth via project.yml)
+*.xcodeproj/
+*.xcworkspace/
+!default.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+.build/
+
+# Swift Package Manager
+Package.resolved
+.swiftpm/
+
+# macOS
+.DS_Store
+
+# Downloaded ML models & app data (never commit — pulled at runtime)
+Models/
+*.mlmodelc
+*.mlpackage
+
+# Misc
+*.log
+*.xcuserstate

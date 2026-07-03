@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundleDisplayName</key>
+	<string>OpenConfidant</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<!-- Menu-bar-only agent: no Dock icon, no main window. -->
+	<key>LSUIElement</key>
+	<true/>
+	<!-- TCC usage strings (shown in the macOS permission prompts). -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>OpenConfidant records from your selected microphone to transcribe speech to text on-device.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>OpenConfidant inserts transcribed text into the app you're currently using.</string>
+	<key>NSSupportsSuddenTermination</key>
+	<true/>
+	<key>NSSupportsAutomaticTermination</key>
+	<true/>
+</dict>
+</plist>
