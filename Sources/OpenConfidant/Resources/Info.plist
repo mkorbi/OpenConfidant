@@ -26,6 +26,8 @@
 	<string>NSApplication</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
 	<!-- Menu-bar-only agent: no Dock icon, no main window. -->
 	<key>LSUIElement</key>
 	<true/>

@@ -42,6 +42,7 @@ targets:
         INFOPLIST_FILE: Sources/OpenConfidant/Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: Sources/OpenConfidant/Resources/OpenConfidant.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: YES
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
