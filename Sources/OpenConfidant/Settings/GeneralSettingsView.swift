@@ -3,10 +3,20 @@ import SwiftUI
 struct GeneralSettingsView: View {
     @Environment(Preferences.self) private var preferences
 
+    @State private var launchAtLogin = LaunchAtLogin.isEnabled
+
     var body: some View {
         @Bindable var prefs = preferences
 
         Form {
+            Section("Startup") {
+                Toggle("Launch OpenConfidant at login", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { LaunchAtLogin.setEnabled(launchAtLogin) }
+                Button("Show the welcome walkthrough…") {
+                    OnboardingController.shared.show()
+                }
+            }
+
             Section("Recording") {
                 Picker("Mode", selection: $prefs.recordingMode) {
                     ForEach(RecordingMode.allCases) { mode in
@@ -35,5 +45,6 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { launchAtLogin = LaunchAtLogin.isEnabled }
     }
 }

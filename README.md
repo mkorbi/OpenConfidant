@@ -17,6 +17,7 @@ A macOS menu-bar app for **real-time, on-device audio transcription** using Whis
 - 📁 Drag & drop audio files with queue processing
 - 🎤 Microphone selection — built-in, external, Bluetooth, and iPhone (Continuity) mics
 - 🌍 Multiple languages with auto-detection
+- 🚀 First-run onboarding + optional launch at login
 
 ## Requirements
 
@@ -89,7 +90,9 @@ Sources/OpenConfidant/
 ## Trying it out
 
 1. **Build & run** (see above), or `open OpenConfidant.xcodeproj` and press ⌘R. A
-   waveform icon appears in the menu bar.
+   waveform icon appears in the menu bar, and a **welcome walkthrough** opens on
+   first launch to guide you through permissions and downloading a model. (Reopen
+   it any time from Settings → *General* → "Show the welcome walkthrough".)
 2. **Download a model:** menu bar → Settings → *Engines & Models* → pick an engine,
    select a model, click **Download** (start with Whisper *Base*).
 3. **Grant permissions when asked:**

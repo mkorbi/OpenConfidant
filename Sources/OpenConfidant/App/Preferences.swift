@@ -62,6 +62,11 @@ final class Preferences {
         didSet { defaults.set(try? JSONEncoder().encode(hotKey), forKey: Keys.hotKey) }
     }
 
+    /// Whether the first-run onboarding walkthrough has been completed.
+    var hasCompletedOnboarding: Bool {
+        didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
+    }
+
     // MARK: Init
 
     init(defaults: UserDefaults = .standard) {
@@ -81,6 +86,7 @@ final class Preferences {
         } else {
             hotKey = .modifier(.rightOption)
         }
+        hasCompletedOnboarding = defaults.bool(forKey: Keys.hasCompletedOnboarding)
     }
 
     /// The model identifier for whichever engine is currently active.
@@ -102,5 +108,6 @@ final class Preferences {
         static let playFeedbackSound = "playFeedbackSound"
         static let selectedMicrophoneID = "selectedMicrophoneID"
         static let hotKey = "hotKey"
+        static let hasCompletedOnboarding = "hasCompletedOnboarding"
     }
 }

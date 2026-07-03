@@ -40,6 +40,11 @@ final class RecordingController {
 
         // Try to activate silently if Accessibility was already granted.
         enableShortcuts(prompt: false)
+
+        // Retry when onboarding reports Accessibility was just granted.
+        NotificationCenter.default.addObserver(forName: .shortcutsShouldReactivate, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.enableShortcuts(prompt: false) }
+        }
     }
 
     // MARK: Global shortcut
