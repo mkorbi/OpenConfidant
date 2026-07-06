@@ -53,9 +53,38 @@ The app launches as a menu-bar icon (no Dock icon — it's an `LSUIElement` agen
 
 > **Signing:** configured for local ad-hoc signing (`CODE_SIGN_IDENTITY = "-"`, no
 > Team required) with the App Sandbox **off** (global shortcuts, Accessibility,
-> and Input Monitoring are incompatible with the sandbox). For distribution,
-> switch to Automatic signing with a Development Team and enable Hardened Runtime
-> + notarization.
+> and Input Monitoring are incompatible with the sandbox).
+
+## Deploying for personal use
+
+An app you build locally has no quarantine flag, so **Gatekeeper doesn't warn** —
+it's a normal app the moment it's in `/Applications`. To make a proper Release
+build and a DMG:
+
+```sh
+Scripts/package.sh            # → dist/OpenConfidant-<version>.dmg
+Scripts/package.sh --install  # also copies it to /Applications
+```
+
+Open the DMG and drag **OpenConfidant** onto **Applications**, or use `--install`.
+
+**Permissions & rebuilds.** macOS ties the Accessibility / Input-Monitoring grant
+to the app's signature. With ad-hoc signing the signature changes every build, so
+a rebuild makes macOS *forget* the grant. Two ways to deal with it:
+
+- Just don't rebuild — grant once on your installed copy and it sticks.
+- Or create a stable local identity so grants survive rebuilds:
+  ```sh
+  Scripts/create_local_cert.sh                                   # one-time
+  SIGN_IDENTITY="OpenConfidant Local Signing" Scripts/package.sh --install
+  ```
+  (The first signed build may show a keychain prompt — click **Always Allow**.)
+
+**Sharing with others** is different: for someone else to open it without a
+Gatekeeper warning you need the **Apple Developer Program** ($99/yr) for a
+*Developer ID Application* certificate, **Hardened Runtime**, and **notarization**
+(`notarytool` + `stapler`). The Mac App Store isn't an option — it requires the
+App Sandbox, which this app's global shortcut can't use.
 
 ## Architecture
 

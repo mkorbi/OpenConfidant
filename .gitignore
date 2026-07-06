@@ -22,3 +22,7 @@ Models/
 # Misc
 *.log
 *.xcuserstate
+
+# Release packaging
+/build/
+/dist/
