@@ -45,6 +45,16 @@ final class RecordingController {
         NotificationCenter.default.addObserver(forName: .shortcutsShouldReactivate, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.enableShortcuts(prompt: false) }
         }
+
+        // Also retry whenever the app becomes active (e.g. the user returns after
+        // granting Accessibility in System Settings) so the shortcut "just works"
+        // without needing to click Enable.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.shortcutsEnabled else { return }
+                self.enableShortcuts(prompt: false)
+            }
+        }
     }
 
     // MARK: Global shortcut
