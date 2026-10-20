@@ -39,9 +39,22 @@ struct GeneralSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section("Output") {
+            Section {
                 Toggle("Paste transcript into the focused app", isOn: $prefs.pasteTranscript)
                 Toggle("Also copy transcript to the clipboard", isOn: $prefs.copyToClipboard)
+                Picker("Save to a file instead when longer than", selection: $prefs.pasteLimit) {
+                    ForEach(PasteLimit.allCases) { limit in
+                        Text(limit.displayName).tag(limit)
+                    }
+                }
+                LabeledContent("Saved transcripts") {
+                    Button("Show in Finder") { RecordingStore.revealTranscriptsFolder() }
+                }
+            } header: {
+                Text("Output")
+            } footer: {
+                Text("Long recordings like meetings aren't pasted — their transcript is saved as a text file. Audio is written to disk while you talk, so quitting or a crash doesn't lose it: unfinished recordings are transcribed on next launch.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

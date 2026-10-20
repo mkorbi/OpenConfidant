@@ -15,12 +15,10 @@ final class RecordingController {
     private let preferences: Preferences
     private let shortcuts: ShortcutManager
     private let frontmostApp = FrontmostAppTracker()
+    private let keepAwake = KeepAwake(reason: "Recording and transcribing dictation")
 
     /// Whether the global shortcut listener is currently active.
     private(set) var shortcutsEnabled = false
-
-    /// The most recent capture (16 kHz mono), retained for debugging/retry.
-    private(set) var lastSamples: [Float] = []
 
     init(appState: AppState, preferences: Preferences, transcription: TranscriptionService) {
         self.appState = appState
@@ -113,7 +111,11 @@ final class RecordingController {
         }
         do {
             let deviceID = microphones.resolveDeviceID(uid: preferences.selectedMicrophoneID)
-            try recorder.start(deviceID: deviceID)
+            let startedAt = Date()
+            // Audio streams to disk as it's captured: flat memory, crash-safe.
+            try recorder.start(deviceID: deviceID, fileURL: RecordingStore.newRecordingURL(date: startedAt))
+            keepAwake.begin()
+            appState.recordingStartedAt = startedAt
             appState.recordingState = .recording
             appState.statusMessage = "Recording…"
             if preferences.playFeedbackSound { SoundFeedback.play(.start) }
@@ -124,52 +126,96 @@ final class RecordingController {
 
     func stop() {
         guard appState.isRecording else { return }
-        let samples = recorder.stop()
-        lastSamples = samples
+        let recording = recorder.stop()
         appState.inputLevel = 0
+        appState.recordingStartedAt = nil
 
         // Require a little audio so we don't run the model on empty input.
-        guard samples.count > Int(AudioRecorder.sampleRate * 0.2) else {
+        guard let recording, recording.duration >= 0.2 else {
+            if let recording { try? FileManager.default.removeItem(at: recording.url) }
+            keepAwake.end()
             appState.recordingState = .idle
             appState.statusMessage = "No audio captured — check the microphone."
             return
         }
 
         appState.recordingState = .transcribing
-        appState.statusMessage = "Transcribing…"
-        Task { await runTranscription(samples: samples) }
+        appState.transcriptionProgress = nil
+        appState.statusMessage = recording.writeError.map { "Transcribing (some audio couldn't be saved: \($0))…" }
+            ?? "Transcribing…"
+        Task { await runTranscription(recording) }
     }
 
-    private func runTranscription(samples: [Float]) async {
+    private func runTranscription(_ recording: RecordingResult) async {
+        defer {
+            keepAwake.end()
+            appState.transcriptionProgress = nil
+        }
         do {
-            let text = try await transcription.transcribe(
-                samples: samples,
+            let text = try await transcription.transcribeFile(
+                url: recording.url,
                 engine: preferences.engine,
                 model: preferences.activeModelIdentifier,
                 language: preferences.language,
-                onStatus: { [weak appState] status in appState?.statusMessage = status })
+                onStatus: { [weak appState] status in appState?.statusMessage = status },
+                onProgress: { [weak appState] fraction in appState?.transcriptionProgress = fraction })
 
             appState.finish(transcript: text)
             if preferences.playFeedbackSound { SoundFeedback.play(.stop) }
-            deliver(text)
+            // Only drop the audio once the text is safely delivered.
+            if deliver(text, for: recording) {
+                try? FileManager.default.removeItem(at: recording.url)
+            }
         } catch {
-            appState.fail(error.localizedDescription)
+            // Keep the audio so nothing is lost — it's retried on next launch.
+            appState.fail("Transcription failed (\(error.localizedDescription)). The recording was kept and will be retried next launch.")
         }
     }
 
-    /// Route the finished transcript to the frontmost app and/or the clipboard.
-    private func deliver(_ text: String) {
-        guard !text.isEmpty else { return }
-        if preferences.pasteTranscript {
-            // Keep our text on the clipboard too when the user asked to copy it,
-            // and target the app the user was working in.
-            TextInserter.paste(
-                text,
-                restoreClipboard: !preferences.copyToClipboard,
-                activating: frontmostApp.lastExternalApp)
-        } else if preferences.copyToClipboard {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+    /// Short recordings go to the focused app and/or the clipboard; long ones
+    /// (meetings) are saved as a text file instead of pasted. Returns whether
+    /// the transcript is safely delivered.
+    private func deliver(_ text: String, for recording: RecordingResult) -> Bool {
+        appState.lastSavedTranscriptURL = nil
+        guard !text.isEmpty else { return true }
+
+        if preferences.pasteLimit.allowsPaste(duration: recording.duration) {
+            if preferences.pasteTranscript {
+                // Keep our text on the clipboard too when the user asked to copy
+                // it, and target the app the user was working in.
+                TextInserter.paste(
+                    text,
+                    restoreClipboard: !preferences.copyToClipboard,
+                    activating: frontmostApp.lastExternalApp)
+            } else if preferences.copyToClipboard {
+                copyToClipboard(text)
+            }
+            return true
         }
+
+        if preferences.copyToClipboard { copyToClipboard(text) }
+        do {
+            let url = try RecordingStore.saveTranscript(
+                text, baseName: recording.url.deletingPathExtension().lastPathComponent)
+            appState.lastSavedTranscriptURL = url
+            appState.statusMessage = "Saved \(Self.format(recording.duration)) transcript"
+                + (preferences.copyToClipboard ? " · copied to clipboard" : "")
+            return true
+        } catch {
+            appState.statusMessage = "Couldn't save the transcript: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    private func copyToClipboard(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private static func format(_ duration: TimeInterval) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = duration >= 3600 ? [.hour, .minute] : [.minute, .second]
+        formatter.unitsStyle = .abbreviated
+        return formatter.string(from: duration) ?? "\(Int(duration))s"
     }
 }

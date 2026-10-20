@@ -37,6 +37,40 @@ enum RecordingMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Recordings longer than this are saved as a text file in the Transcripts
+/// folder instead of being pasted — nobody wants a meeting dumped at the cursor.
+enum PasteLimit: String, CaseIterable, Identifiable, Codable {
+    case oneMinute
+    case threeMinutes
+    case tenMinutes
+    case unlimited
+
+    var id: String { rawValue }
+
+    var seconds: TimeInterval? {
+        switch self {
+        case .oneMinute:    return 60
+        case .threeMinutes: return 180
+        case .tenMinutes:   return 600
+        case .unlimited:    return nil
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .oneMinute:    return "1 minute"
+        case .threeMinutes: return "3 minutes"
+        case .tenMinutes:   return "10 minutes"
+        case .unlimited:    return "Never — always paste"
+        }
+    }
+
+    func allowsPaste(duration: TimeInterval) -> Bool {
+        guard let seconds else { return true }
+        return duration <= seconds
+    }
+}
+
 /// The lifecycle of a single dictation.
 enum RecordingState: Equatable {
     case idle

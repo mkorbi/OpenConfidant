@@ -3,7 +3,8 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// The "Transcribe Files" window: drop audio files to queue them for
-/// transcription with the active engine/model.
+/// transcription with the active model. Transcripts are also saved as text
+/// files in the Transcripts folder.
 struct FilesView: View {
     @Environment(TranscriptionQueue.self) private var queue
 
@@ -22,6 +23,7 @@ struct FilesView: View {
 
                 HStack {
                     Button("Add Files…", action: openPanel)
+                    Button("Show Transcripts Folder") { RecordingStore.revealTranscriptsFolder() }
                     Spacer()
                     Button("Clear Finished") { queue.clearFinished() }
                 }
@@ -77,7 +79,7 @@ private struct ItemRow: View {
         HStack(alignment: .top, spacing: 10) {
             statusIcon
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.url.lastPathComponent).fontWeight(.medium).lineLimit(1)
+                Text(item.displayName).fontWeight(.medium).lineLimit(1)
                 content
             }
             Spacer()
@@ -90,6 +92,15 @@ private struct ItemRow: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Copy transcript")
+            }
+            if let transcriptURL = item.transcriptURL {
+                Button {
+                    RecordingStore.reveal(transcriptURL)
+                } label: {
+                    Image(systemName: "folder")
+                }
+                .buttonStyle(.borderless)
+                .help("Show transcript file in Finder")
             }
         }
         .padding(.vertical, 4)
@@ -115,11 +126,16 @@ private struct ItemRow: View {
         case .queued:
             Text("Queued").font(.caption).foregroundStyle(.secondary)
         case .processing:
-            Text("Transcribing…").font(.caption).foregroundStyle(.secondary)
+            if let progress = item.progress, progress > 0 {
+                ProgressView(value: progress)
+            } else {
+                Text("Transcribing…").font(.caption).foregroundStyle(.secondary)
+            }
         case .done(let text):
             Text(text.isEmpty ? "No speech detected" : text)
                 .font(.callout)
                 .foregroundStyle(text.isEmpty ? .secondary : .primary)
+                .lineLimit(6)
                 .textSelection(.enabled)
         case .failed(let message):
             Text(message).font(.caption).foregroundStyle(.red)

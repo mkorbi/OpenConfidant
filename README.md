@@ -135,13 +135,33 @@ Sources/OpenConfidant/
 5. **Transcribe files:** menu bar → *Transcribe Files…* → drag audio files onto the
    drop zone; they process one by one.
 
+## Long recordings & meetings
+
+- **Audio goes to disk while you talk** — a 16 kHz 16-bit WAV (~115 MB per hour)
+  in `~/Library/Application Support/OpenConfidant/Recordings`, so memory stays
+  flat however long you record. It's deleted once the transcript is delivered.
+- **Nothing is lost on a crash or quit.** Unfinished recordings (and ones whose
+  transcription failed) are repaired and transcribed on the next launch; they
+  show up in *Transcribe Files*.
+- **The Mac stays awake** (no idle sleep) while recording and transcribing.
+  Closing a laptop lid still sleeps it — no app can prevent that.
+- **Long transcripts are saved, not pasted.** Recordings longer than the limit
+  in *Settings → General → Output* (default 3 min) are saved as a `.txt` file in
+  `…/OpenConfidant/Transcripts` (and copied to the clipboard if enabled).
+- **Progress & quality:** transcription uses WhisperKit's voice-activity chunking
+  (splits at pauses — faster, and far fewer invented phrases during silence) and
+  shows a progress bar. Only one transcription runs at a time.
+- **Memory during transcription:** WhisperKit loads the whole recording into
+  memory while transcribing it (~230 MB per hour of audio), then releases it.
+- **Only your microphone is recorded.** In a call with headphones, the other
+  participants aren't captured — that needs system-audio capture (not built yet).
+- Use **Toggle** mode for long sessions; Hold-to-record is meant for dictation.
+
 ## Notes & limitations
 
 - **Model badges** update whenever a model loads — including one that
   auto-downloads on first dictation — not only when downloaded from the Models
   tab. (Models downloaded by a *different* app aren't detected until first load.)
-- **File transcription streams** through WhisperKit (`transcribe(audioPath:)`),
-  so large files are not loaded fully into memory.
 - **Menu-bar dictation** re-activates the app you were last working in before
   pasting, so the transcript lands there rather than in OpenConfidant.
 

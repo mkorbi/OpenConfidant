@@ -3,20 +3,32 @@ import AVFoundation
 import CoreAudio
 import AudioToolbox
 
-/// Captures microphone audio with `AVAudioEngine`, resampling on the fly to the
-/// 16 kHz mono Float32 stream Whisper expects.
+/// A finished capture, saved on disk.
+struct RecordingResult {
+    let url: URL
+    let duration: TimeInterval
+    /// Set if some audio couldn't be written (e.g. the disk filled up).
+    let writeError: String?
+}
+
+/// Captures microphone audio with `AVAudioEngine`, resamples it on the fly to the
+/// 16 kHz mono stream Whisper expects, and streams it straight into a WAV file.
+/// Memory stays flat however long the recording runs, and the audio survives a
+/// crash (see ``RecordingStore/recoverLeftoverRecordings()``).
 final class AudioRecorder {
-    /// Target sample rate for the transcription engines.
+    /// Target sample rate for the transcription engine.
     static let sampleRate: Double = 16_000
 
     enum RecorderError: LocalizedError {
         case noInputFormat
         case engineStart(String)
+        case fileCreation(String)
 
         var errorDescription: String? {
             switch self {
-            case .noInputFormat:      return "The selected microphone isn't providing audio."
-            case .engineStart(let m): return m
+            case .noInputFormat:       return "The selected microphone isn't providing audio."
+            case .engineStart(let m):  return m
+            case .fileCreation(let m): return "Couldn't create the recording file: \(m)"
             }
         }
     }
@@ -29,18 +41,22 @@ final class AudioRecorder {
         interleaved: false)!
 
     private var converter: AVAudioConverter?
-    private let lock = NSLock()
-    private var samples: [Float] = []
     private var isRunning = false
+
+    // Disk writes happen on a serial queue, off the realtime audio thread.
+    private let writeQueue = DispatchQueue(label: "io.koerbaecher.OpenConfidant.recording-writer")
+    private var writer: WAVWriter?   // writeQueue only
+    private var writeError: String?  // writeQueue only
 
     /// Peak input level (0...1) delivered on the main queue for meters.
     var onLevel: ((Float) -> Void)?
 
     var running: Bool { isRunning }
 
-    /// Start capturing from the given Core Audio device (nil = system default).
-    func start(deviceID: AudioDeviceID?) throws {
-        if isRunning { _ = stop() }
+    /// Start capturing from the given Core Audio device (nil = system default)
+    /// into a new WAV file at `fileURL`.
+    func start(deviceID: AudioDeviceID?, fileURL: URL) throws {
+        if isRunning { stop() }
 
         // Point AVAudioEngine's input at the chosen hardware device (macOS).
         if let deviceID, let unit = engine.inputNode.audioUnit {
@@ -60,10 +76,18 @@ final class AudioRecorder {
             throw RecorderError.noInputFormat
         }
 
+        let newWriter: WAVWriter
+        do {
+            newWriter = try WAVWriter(url: fileURL, sampleRate: Int(Self.sampleRate))
+        } catch {
+            throw RecorderError.fileCreation(error.localizedDescription)
+        }
+        writeQueue.sync {
+            writer = newWriter
+            writeError = nil
+        }
+
         converter = AVAudioConverter(from: hwFormat, to: outputFormat)
-
-        lock.withLock { samples.removeAll(keepingCapacity: true) }
-
         inputNode.installTap(onBus: 0, bufferSize: 4096, format: hwFormat) { [weak self] buffer, _ in
             self?.process(buffer)
         }
@@ -73,19 +97,35 @@ final class AudioRecorder {
             try engine.start()
         } catch {
             inputNode.removeTap(onBus: 0)
+            writeQueue.sync {
+                try? writer?.finish()
+                writer = nil
+            }
+            try? FileManager.default.removeItem(at: fileURL)
             throw RecorderError.engineStart(error.localizedDescription)
         }
         isRunning = true
     }
 
-    /// Stop capturing and return the accumulated 16 kHz mono samples.
+    /// Stop capturing, flush and finalize the file, and return it.
     @discardableResult
-    func stop() -> [Float] {
-        guard isRunning else { return lock.withLock { samples } }
+    func stop() -> RecordingResult? {
+        guard isRunning else { return nil }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         isRunning = false
-        return lock.withLock { samples }
+
+        // Serial queue: this runs after every buffer already queued for writing.
+        return writeQueue.sync {
+            guard let writer else { return nil }
+            defer { self.writer = nil }
+            do {
+                try writer.finish()
+            } catch {
+                writeError = writeError ?? error.localizedDescription
+            }
+            return RecordingResult(url: writer.url, duration: writer.duration, writeError: writeError)
+        }
     }
 
     // MARK: Tap processing
@@ -113,18 +153,18 @@ final class AudioRecorder {
               let channel = output.floatChannelData,
               output.frameLength > 0 else { return }
 
-        let count = Int(output.frameLength)
-        let pointer = channel[0]
+        let samples = Array(UnsafeBufferPointer(start: channel[0], count: Int(output.frameLength)))
 
-        lock.withLock {
-            samples.append(contentsOf: UnsafeBufferPointer(start: pointer, count: count))
+        writeQueue.async { [weak self] in
+            guard let self, let writer = self.writer, self.writeError == nil else { return }
+            do {
+                try writer.append(samples)
+            } catch {
+                self.writeError = error.localizedDescription
+            }
         }
 
-        var peak: Float = 0
-        for i in 0..<count {
-            let magnitude = abs(pointer[i])
-            if magnitude > peak { peak = magnitude }
-        }
+        let peak = samples.reduce(Float(0)) { max($0, abs($1)) }
         if let onLevel {
             DispatchQueue.main.async { onLevel(min(peak, 1)) }
         }

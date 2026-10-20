@@ -14,8 +14,17 @@ final class AppState {
     var statusMessage: String = "Ready"
     var lastTranscript: String = ""
 
-    /// Live input level 0...1 for the menu-bar meter (updated by the recorder later).
+    /// Live input level 0...1 for the menu-bar meter.
     var inputLevel: Double = 0
+
+    /// When the current recording started (drives the elapsed-time display).
+    var recordingStartedAt: Date?
+
+    /// Transcription progress 0...1, or nil when not yet known.
+    var transcriptionProgress: Double?
+
+    /// The text file the last long transcript was saved to, if any.
+    var lastSavedTranscriptURL: URL?
 
     var isRecording: Bool { recordingState.isRecording }
     var isBusy: Bool { recordingState.isBusy }

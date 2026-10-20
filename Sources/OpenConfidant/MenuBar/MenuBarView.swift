@@ -19,6 +19,8 @@ struct MenuBarView: View {
 
             if appState.isRecording {
                 LevelMeter(level: appState.inputLevel, active: true)
+            } else if appState.recordingState == .transcribing {
+                transcriptionProgress
             }
 
             if !appState.lastTranscript.isEmpty {
@@ -52,7 +54,14 @@ struct MenuBarView: View {
                 .foregroundStyle(appState.isRecording ? .red : .secondary)
                 .symbolEffect(.pulse, isActive: appState.isBusy)
             VStack(alignment: .leading, spacing: 1) {
-                Text("OpenConfidant").font(.headline)
+                HStack(spacing: 6) {
+                    Text("OpenConfidant").font(.headline)
+                    if appState.isRecording, let start = appState.recordingStartedAt {
+                        Text(timerInterval: start...Date.distantFuture, countsDown: false)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.red)
+                    }
+                }
                 Text(appState.statusMessage)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -89,24 +98,49 @@ struct MenuBarView: View {
         .disabled(appState.recordingState == .transcribing)
     }
 
+    @ViewBuilder
+    private var transcriptionProgress: some View {
+        if let fraction = appState.transcriptionProgress, fraction > 0 {
+            ProgressView(value: fraction)
+        } else {
+            ProgressView().progressViewStyle(.linear)
+        }
+    }
+
     private var transcriptPreview: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Last transcript").font(.caption).foregroundStyle(.secondary)
             ScrollView {
-                Text(appState.lastTranscript)
+                Text(previewText)
                     .font(.callout)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 120)
-            Button {
-                copyTranscript()
-            } label: {
-                Label("Copy", systemImage: "doc.on.doc")
+            HStack {
+                Button {
+                    copyTranscript()
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                if let url = appState.lastSavedTranscriptURL {
+                    Button {
+                        RecordingStore.reveal(url)
+                    } label: {
+                        Label("Show File", systemImage: "folder")
+                    }
+                }
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
+    }
+
+    /// Meeting-length transcripts are previewed, not rendered in full here.
+    private var previewText: String {
+        let text = appState.lastTranscript
+        let limit = 1_500
+        return text.count > limit ? String(text.prefix(limit)) + " …" : text
     }
 
     private var footer: some View {

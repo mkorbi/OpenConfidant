@@ -42,6 +42,11 @@ final class Preferences {
         didSet { defaults.set(copyToClipboard, forKey: Keys.copyToClipboard) }
     }
 
+    /// Recordings longer than this are saved to a file instead of pasted.
+    var pasteLimit: PasteLimit {
+        didSet { defaults.set(pasteLimit.rawValue, forKey: Keys.pasteLimit) }
+    }
+
     /// Play a subtle start/stop sound.
     var playFeedbackSound: Bool {
         didSet { defaults.set(playFeedbackSound, forKey: Keys.playFeedbackSound) }
@@ -72,6 +77,7 @@ final class Preferences {
         whisperModel = defaults.string(forKey: Keys.whisperModel) ?? "base"
         pasteTranscript = defaults.object(forKey: Keys.pasteTranscript) as? Bool ?? true
         copyToClipboard = defaults.object(forKey: Keys.copyToClipboard) as? Bool ?? true
+        pasteLimit = PasteLimit(rawValue: defaults.string(forKey: Keys.pasteLimit) ?? "") ?? .threeMinutes
         playFeedbackSound = defaults.object(forKey: Keys.playFeedbackSound) as? Bool ?? true
         selectedMicrophoneID = defaults.string(forKey: Keys.selectedMicrophoneID)
         if let data = defaults.data(forKey: Keys.hotKey),
@@ -97,6 +103,7 @@ final class Preferences {
         static let whisperModel = "whisperModel"
         static let pasteTranscript = "pasteTranscript"
         static let copyToClipboard = "copyToClipboard"
+        static let pasteLimit = "pasteLimit"
         static let playFeedbackSound = "playFeedbackSound"
         static let selectedMicrophoneID = "selectedMicrophoneID"
         static let hotKey = "hotKey"

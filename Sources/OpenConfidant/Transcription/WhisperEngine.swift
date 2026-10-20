@@ -24,29 +24,35 @@ final class WhisperEngine: TranscriptionEngine {
         NotificationCenter.default.post(name: .modelDidLoad, object: nil, userInfo: info)
     }
 
-    func transcribe(samples: [Float], language: String?) async throws -> String {
+    func transcribe(fileURL: URL, language: String?, progress: (@Sendable (Double) -> Void)?) async throws -> String {
         guard let whisperKit else { throw TranscriptionError.notLoaded }
-        guard !samples.isEmpty else { throw TranscriptionError.emptyAudio }
 
-        let results = try await whisperKit.transcribe(audioArray: samples, decodeOptions: options(language: language))
-        return joinedText(results)
-    }
+        // VAD chunking splits long audio at pauses instead of fixed 30 s windows:
+        // far fewer hallucinations on silence, and chunks decode in parallel.
+        // nil language ⇒ WhisperKit auto-detects.
+        let options = DecodingOptions(task: .transcribe, language: language, chunkingStrategy: .vad)
 
-    func transcribe(fileURL: URL, language: String?) async throws -> String {
-        guard let whisperKit else { throw TranscriptionError.notLoaded }
-        let results = try await whisperKit.transcribe(audioPath: fileURL.path, decodeOptions: options(language: language))
-        return joinedText(results)
-    }
+        // WhisperKit advances its `progress` once per chunk; poll it for the UI.
+        let tracked = whisperKit.progress
+        let poller: Task<Void, Never>? = progress.map { report in
+            Task.detached {
+                while !Task.isCancelled {
+                    report(tracked.fractionCompleted)
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                }
+            }
+        }
+        defer { poller?.cancel() }
 
-    // nil language ⇒ WhisperKit auto-detects.
-    private func options(language: String?) -> DecodingOptions {
-        DecodingOptions(task: .transcribe, language: language)
-    }
+        // Note: WhisperKit loads the whole file into memory (~230 MB per hour of
+        // audio) for the duration of this call.
+        let results: [TranscriptionResult] = try await whisperKit.transcribe(
+            audioPath: fileURL.path, decodeOptions: options)
+        progress?(1)
 
-    private func joinedText(_ results: [TranscriptionResult]) -> String {
-        results
-            .map(\.text)
+        return results
+            .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
             .joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

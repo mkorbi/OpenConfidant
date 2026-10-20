@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Selects the active engine, lazily loads its model, and transcribes.
-/// Shared across the app (menu-bar dictation and, later, the file queue).
+/// Shared by dictation and the file queue.
 @MainActor
 @Observable
 final class TranscriptionService {
@@ -10,6 +10,11 @@ final class TranscriptionService {
 
     /// True while a model is being downloaded/loaded (first use of an engine).
     private(set) var isLoadingModel = false
+
+    /// Dictation and the file queue share one model instance, so transcriptions
+    /// run one at a time, chained through this task.
+    private var lastJob: Task<Void, Never>?
+    private var jobsInFlight = 0
 
     private func engine(for kind: TranscriptionEngineKind) -> TranscriptionEngine {
         switch kind {
@@ -22,32 +27,37 @@ final class TranscriptionService {
         engine(for: kind).loadedModel == model
     }
 
-    /// Transcribe samples with the given configuration, loading the model first
-    /// if necessary. `onStatus` reports human-readable progress for the UI.
-    func transcribe(
-        samples: [Float],
-        engine kind: TranscriptionEngineKind,
-        model: String,
-        language: String,
-        onStatus: ((String) -> Void)? = nil
-    ) async throws -> String {
-        let engine = try await prepared(kind: kind, model: model, onStatus: onStatus)
-        onStatus?("Transcribing…")
-        return try await engine.transcribe(samples: samples, language: requestedLanguage(language))
-    }
-
-    /// Transcribe an audio file directly (engine streams it — no full in-memory
-    /// decode), loading the model first if necessary.
+    /// Transcribe an audio file, loading the model first if necessary.
+    /// `onStatus` reports human-readable steps; `onProgress` reports 0...1.
     func transcribeFile(
         url: URL,
         engine kind: TranscriptionEngineKind,
         model: String,
         language: String,
-        onStatus: ((String) -> Void)? = nil
+        onStatus: ((String) -> Void)? = nil,
+        onProgress: ((Double) -> Void)? = nil
     ) async throws -> String {
-        let engine = try await prepared(kind: kind, model: model, onStatus: onStatus)
-        onStatus?("Transcribing…")
-        return try await engine.transcribe(fileURL: url, language: requestedLanguage(language))
+        if jobsInFlight > 0 { onStatus?("Waiting for another transcription to finish…") }
+        jobsInFlight += 1
+        defer { jobsInFlight -= 1 }
+
+        var report: (@Sendable (Double) -> Void)?
+        if let onProgress {
+            report = { fraction in Task { @MainActor in onProgress(fraction) } }
+        }
+
+        let previous = lastJob
+        let job = Task { () async throws -> String in
+            await previous?.value
+            let engine = try await self.prepared(kind: kind, model: model, onStatus: onStatus)
+            onStatus?("Transcribing…")
+            return try await engine.transcribe(
+                fileURL: url,
+                language: self.requestedLanguage(language),
+                progress: report)
+        }
+        lastJob = Task { _ = try? await job.value }
+        return try await job.value
     }
 
     // MARK: Private

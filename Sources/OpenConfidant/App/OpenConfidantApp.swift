@@ -27,9 +27,18 @@ struct OpenConfidantApp: App {
             appState: appState,
             preferences: preferences,
             transcription: transcription))
-        _queue = State(initialValue: TranscriptionQueue(
-            transcription: transcription,
-            preferences: preferences))
+        let queue = TranscriptionQueue(transcription: transcription, preferences: preferences)
+        _queue = State(initialValue: queue)
+
+        // Recordings left by a crash, a quit mid-recording, or a failed
+        // transcription are transcribed now, so nothing is lost.
+        let recovered = RecordingStore.recoverLeftoverRecordings()
+        if !recovered.isEmpty {
+            queue.addRecovered(recovered)
+            appState.statusMessage = recovered.count == 1
+                ? "Recovered an unfinished recording — transcribing it (see Transcribe Files)."
+                : "Recovered \(recovered.count) unfinished recordings — transcribing them (see Transcribe Files)."
+        }
     }
 
     var body: some Scene {
