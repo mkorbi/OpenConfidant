@@ -49,12 +49,21 @@ hdiutil create -volname "OpenConfidant" -srcfolder "$STAGING" -ov -format UDZO "
 rm -rf "$STAGING"
 echo "✓ $DMG"
 
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister
+
 if [ "${1:-}" = "--install" ]; then
   echo "▸ Installing to /Applications…"
   osascript -e 'tell application "OpenConfidant" to quit' 2>/dev/null || true
   sleep 1
   rm -rf /Applications/OpenConfidant.app
   cp -R "$APP" /Applications/OpenConfidant.app
-  /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister -f /Applications/OpenConfidant.app 2>/dev/null || true
+  "$LSREGISTER" -f /Applications/OpenConfidant.app 2>/dev/null || true
   echo "✓ installed to /Applications/OpenConfidant.app"
 fi
+
+# The DMG (and /Applications, with --install) now hold the app. Remove the
+# build copy so macOS doesn't list a second OpenConfidant in Launchpad,
+# Spotlight and "Open With". Compiled objects stay, so rebuilds remain fast.
+"$LSREGISTER" -u "$APP" 2>/dev/null || true
+rm -rf "$APP"
+echo "✓ removed the build copy of the app"
