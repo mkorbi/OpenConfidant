@@ -2,7 +2,7 @@ name: OpenConfidant
 options:
   bundleIdPrefix: io.koerbaecher
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "14.2"            # Core Audio process taps (meeting system audio)
   createIntermediateGroups: true
   developmentLanguage: en
   groupSortPosition: top

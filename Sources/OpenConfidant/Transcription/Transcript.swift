@@ -1,12 +1,29 @@
 import Foundation
 
+/// Who said a segment, when a meeting recorded both sides of a call.
+enum Speaker: String, Codable, Hashable {
+    /// The person recording (the microphone).
+    case me
+    /// Everyone else on the call (the Mac's audio output).
+    case others
+
+    var label: String {
+        switch self {
+        case .me:     return "Me"
+        case .others: return "Others"
+        }
+    }
+}
+
 /// One stretch of speech with its position in the recording.
 struct TranscriptSegment: Codable, Hashable, Identifiable {
     var start: TimeInterval
     var end: TimeInterval
     var text: String
+    /// Set for meetings that recorded both sides of a call.
+    var speaker: Speaker?
 
-    var id: String { "\(start)-\(end)" }
+    var id: String { "\(speaker?.rawValue ?? "")\(start)-\(end)" }
 }
 
 /// A transcription result: timestamped segments plus the plain text.
@@ -22,12 +39,52 @@ struct Transcript: Codable, Hashable {
 
     var isEmpty: Bool { segments.isEmpty }
 
+    /// Whether segments carry Me/Others labels.
+    var hasSpeakers: Bool { segments.contains { $0.speaker != nil } }
+
     /// One line per segment, prefixed with its timestamp — the form sent to
     /// summary models, so they can cite when things were said.
     var timestampedText: String {
         segments
-            .map { "[\(Self.timestamp($0.start))] \($0.text)" }
+            .map { "[\(Self.timestamp($0.start))] " + ($0.speaker.map { "\($0.label): " } ?? "") + $0.text }
             .joined(separator: "\n")
+    }
+
+    /// Combine the microphone and system-audio transcripts of one call into
+    /// a single conversation labelled Me / Others.
+    ///
+    /// Without headphones, the microphone also picks up the other people from
+    /// the speakers, so their words would appear twice. A microphone segment
+    /// is dropped as echo when most of its words were said by Others at the
+    /// same time.
+    static func merge(me: Transcript, others: Transcript) -> Transcript {
+        let othersSegments = others.segments.map { segment -> TranscriptSegment in
+            var s = segment
+            s.speaker = .others
+            return s
+        }
+        let meSegments = me.segments.compactMap { segment -> TranscriptSegment? in
+            let words = Self.words(segment.text)
+            guard !words.isEmpty else { return nil }
+            // Others' words spoken around the same time (with slack for
+            // differing segment boundaries).
+            let nearby = othersSegments
+                .filter { $0.start <= segment.end + 2 && $0.end >= segment.start - 2 }
+                .reduce(into: Set<String>()) { $0.formUnion(Self.words($1.text)) }
+            let echoed = words.filter { nearby.contains($0) }.count
+            if Double(echoed) / Double(words.count) >= 0.6 { return nil }
+            var s = segment
+            s.speaker = .me
+            return s
+        }
+        return Transcript(segments: (meSegments + othersSegments).sorted { $0.start < $1.start })
+    }
+
+    /// Lower-cased words, ignoring punctuation.
+    private static func words(_ text: String) -> [String] {
+        text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
     }
 
     /// "m:ss", or "h:mm:ss" past an hour.

@@ -40,6 +40,16 @@ struct GeneralSettingsView: View {
             }
 
             Section {
+                Toggle("Also record the other side of calls (system audio)", isOn: $prefs.captureSystemAudio)
+                Toggle("Remind me to ask for consent when a meeting starts", isOn: $prefs.remindConsentAtMeetingStart)
+            } header: {
+                Text("Meetings")
+            } footer: {
+                Text("System audio is what your Mac plays — the other people in Zoom, Teams or a browser call. The transcript then shows who spoke: Me or Others. macOS asks for permission the first time; if Others stays empty, allow OpenConfidant in System Settings › Privacy & Security › Screen & System Audio Recording. Headphones give the cleanest result.\n\nRecording people without their consent can be illegal (in Germany, § 201 StGB). Always tell everyone you're recording.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section {
                 Toggle("Paste transcript into the focused app", isOn: $prefs.pasteTranscript)
                 Toggle("Also copy transcript to the clipboard", isOn: $prefs.copyToClipboard)
                 Picker("Save to a file instead when longer than", selection: $prefs.pasteLimit) {

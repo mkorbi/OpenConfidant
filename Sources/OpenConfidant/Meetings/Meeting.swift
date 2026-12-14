@@ -4,7 +4,8 @@ import Foundation
 /// `~/Library/Application Support/OpenConfidant/Meetings/<id>/`:
 ///
 ///     meeting.json     this metadata
-///     audio.wav        the recording (16 kHz mono)
+///     audio.wav        your microphone (16 kHz mono)
+///     system.wav       what the Mac played: the other people on a call
 ///     transcript.json  timestamped segments
 ///     summary.md       the latest summary (Markdown)
 struct Meeting: Codable, Identifiable, Hashable {
@@ -24,6 +25,9 @@ struct Meeting: Codable, Identifiable, Hashable {
     var titleIsCustom: Bool
     let startedAt: Date
     var duration: TimeInterval
+    /// Whether the other side of the call was recorded to `system.wav`
+    /// (nil for meetings recorded before system audio existed).
+    var hasSystemAudio: Bool?
     var status: Status
     var errorMessage: String?
     var summaryTemplateID: String?

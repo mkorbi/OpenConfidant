@@ -146,7 +146,9 @@ private struct MeetingDetailView: View {
     private func loadFiles() {
         transcript = store.transcript(for: meeting.id)
         summary = store.summary(for: meeting.id)
-        if meeting.status != .recording { player.load(store.audioURL(for: meeting.id)) }
+        if meeting.status != .recording {
+            player.load([store.audioURL(for: meeting.id), store.systemAudioURL(for: meeting.id)])
+        }
     }
 
     // MARK: Header
@@ -163,7 +165,11 @@ private struct MeetingDetailView: View {
                     Label(Transcript.timestamp(meeting.duration), systemImage: "clock")
                 }
                 Spacer()
-                if meeting.status != .recording, player.url != nil {
+                if meeting.hasSystemAudio == true {
+                    Label("Both sides", systemImage: "person.2")
+                        .help("Your microphone and the other side of the call were recorded.")
+                }
+                if meeting.status != .recording, player.isLoaded {
                     Button { player.togglePlay() } label: {
                         Label(player.isPlaying ? "Pause" : "Play",
                               systemImage: player.isPlaying ? "pause.fill" : "play.fill")
@@ -195,8 +201,16 @@ private struct MeetingDetailView: View {
     private var content: some View {
         switch (meeting.status, activity) {
         case (.recording, _):
-            placeholder("Recording…", systemImage: "record.circle",
-                        detail: "The transcript and summary appear here when you stop the meeting.")
+            VStack(spacing: 16) {
+                if preferences.remindConsentAtMeetingStart {
+                    Label("Let everyone know you're recording, and make sure they agree.", systemImage: "hand.raised")
+                        .padding(10)
+                        .background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                }
+                placeholder("Recording…", systemImage: "record.circle",
+                            detail: "The transcript and summary appear here when you stop the meeting.")
+            }
+            .padding(.top, 20)
         case (_, .transcribing(let progress)?):
             VStack(spacing: 12) {
                 if let progress, progress > 0 { ProgressView(value: progress).frame(width: 240) } else { ProgressView() }
@@ -297,6 +311,12 @@ private struct MeetingDetailView: View {
                             .buttonStyle(.link)
                             .monospacedDigit()
                             .help("Play from here")
+                        if let speaker = segment.speaker {
+                            Text(speaker.label)
+                                .font(.caption.bold())
+                                .foregroundStyle(speaker == .me ? Color.accentColor : Color.purple)
+                                .frame(width: 48, alignment: .leading)
+                        }
                         Text(segment.text)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)

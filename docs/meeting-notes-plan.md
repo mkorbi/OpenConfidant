@@ -1,6 +1,6 @@
 # Meeting notes for OpenConfidant: feature plan
 
-**Status:** proposal, nothing built yet · **Reference:** [Meetily](https://github.com/Zackriya-Solutions/meetily) (MIT, Tauri/Rust + Next.js, about 33k stars)
+**Status (Dec 2026):** done: Phase 1 (system audio, Me/Others, echo removal, meeting library, consent reminder) and Phase 3 (summaries, templates, 4 providers). Next: Phase 2 (live transcript) · **Reference:** [Meetily](https://github.com/Zackriya-Solutions/meetily) (MIT, Tauri/Rust + Next.js, about 33k stars)
 
 ## Goal
 

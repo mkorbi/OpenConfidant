@@ -10,6 +10,7 @@ final class RecordingController {
     let microphones = MicrophoneManager()
 
     private let recorder = AudioRecorder()
+    private let systemRecorder = SystemAudioRecorder()
     private let transcription: TranscriptionService
     private let meetings: MeetingPipeline
     private let appState: AppState
@@ -120,7 +121,28 @@ final class RecordingController {
     /// transcribed, and summarised.
     func startMeeting() {
         guard !appState.isRecording else { return }
+        guard preferences.hasAcknowledgedRecordingConsent || confirmRecordingConsent() else { return }
         Task { await beginRecording(meeting: true) }
+    }
+
+    /// One-time notice before the first meeting recording. Returns whether
+    /// the user chose to go ahead.
+    private func confirmRecordingConsent() -> Bool {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Ask before you record"
+        alert.informativeText = """
+            Recording a conversation without the consent of everyone taking part can be illegal. \
+            In Germany, for example, it can be a criminal offence (§ 201 StGB).
+
+            Before you record a meeting, tell everyone that you're recording and make sure they agree. \
+            OpenConfidant keeps the recording and transcript on this Mac.
+            """
+        alert.addButton(withTitle: "Everyone Agrees — Start")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        preferences.hasAcknowledgedRecordingConsent = true
+        return true
     }
 
     private func beginRecording(meeting isMeeting: Bool) async {
@@ -147,12 +169,28 @@ final class RecordingController {
                 if let meeting { meetings.store.delete(meeting.id) }
                 throw error
             }
+            // The other side of the call. If it can't be captured, the
+            // meeting still records your microphone.
+            var systemAudioNote: String?
+            if let meeting, preferences.captureSystemAudio {
+                do {
+                    try systemRecorder.start(fileURL: meetings.store.systemAudioURL(for: meeting.id))
+                } catch {
+                    systemAudioNote = "Recording your microphone only — \(error.localizedDescription)"
+                }
+            }
+            if let meeting {
+                meetings.store.update(meeting.id) { $0.hasSystemAudio = self.systemRecorder.isRunning }
+            }
             activeMeetingID = meeting?.id
             appState.recordingIsMeeting = isMeeting
             keepAwake.begin()
             appState.recordingStartedAt = startedAt
             appState.recordingState = .recording
-            appState.statusMessage = isMeeting ? "Recording meeting…" : "Recording…"
+            appState.statusMessage = !isMeeting ? "Recording…"
+                : preferences.remindConsentAtMeetingStart ? "Recording meeting — let everyone know you're recording."
+                : "Recording meeting…"
+            if let systemAudioNote { appState.statusMessage = systemAudioNote }
             if preferences.playFeedbackSound { SoundFeedback.play(.start) }
         } catch {
             appState.fail(error.localizedDescription)
@@ -168,7 +206,7 @@ final class RecordingController {
 
         if let meetingID = activeMeetingID {
             activeMeetingID = nil
-            finishMeeting(meetingID, recording: recording)
+            finishMeeting(meetingID, recording: recording, system: systemRecorder.stop())
             return
         }
 
@@ -188,18 +226,23 @@ final class RecordingController {
         Task { await runTranscription(recording) }
     }
 
-    private func finishMeeting(_ id: UUID, recording: RecordingResult?) {
+    private func finishMeeting(_ id: UUID, recording: RecordingResult?, system: RecordingResult?) {
         keepAwake.end()
+        if let system, system.duration < 1 {
+            try? FileManager.default.removeItem(at: system.url)
+            meetings.store.update(id) { $0.hasSystemAudio = false }
+        }
         guard let recording, recording.duration >= 1 else {
+            if let system { try? FileManager.default.removeItem(at: system.url) }
             meetings.store.delete(id)
             appState.settleAfterRecording("No audio captured — check the microphone.")
             return
         }
         meetings.store.update(id) {
-            $0.duration = recording.duration
+            $0.duration = max(recording.duration, system?.duration ?? 0)
             $0.status = .needsTranscription
         }
-        appState.settleAfterRecording(recording.writeError.map { "Meeting saved, but some audio couldn't be written: \($0)" }
+        appState.settleAfterRecording((recording.writeError ?? system?.writeError).map { "Meeting saved, but some audio couldn't be written: \($0)" }
             ?? "Meeting saved — transcribing and summarising (see Meetings).")
         meetings.transcribe(id)
     }

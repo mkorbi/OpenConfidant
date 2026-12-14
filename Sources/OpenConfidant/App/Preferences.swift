@@ -67,6 +67,23 @@ final class Preferences {
         didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
     }
 
+    // MARK: Meetings
+
+    /// The user confirmed the one-time notice about recording consent.
+    var hasAcknowledgedRecordingConsent: Bool {
+        didSet { defaults.set(hasAcknowledgedRecordingConsent, forKey: Keys.hasAcknowledgedRecordingConsent) }
+    }
+
+    /// Show a "let everyone know you're recording" reminder at meeting start.
+    var remindConsentAtMeetingStart: Bool {
+        didSet { defaults.set(remindConsentAtMeetingStart, forKey: Keys.remindConsentAtMeetingStart) }
+    }
+
+    /// Record what the Mac plays (the other side of a call) alongside the mic.
+    var captureSystemAudio: Bool {
+        didSet { defaults.set(captureSystemAudio, forKey: Keys.captureSystemAudio) }
+    }
+
     // MARK: Meeting summaries
 
     var summaryProvider: SummaryProviderKind {
@@ -129,6 +146,9 @@ final class Preferences {
             hotKey = .modifier(.rightOption)
         }
         hasCompletedOnboarding = defaults.bool(forKey: Keys.hasCompletedOnboarding)
+        hasAcknowledgedRecordingConsent = defaults.bool(forKey: Keys.hasAcknowledgedRecordingConsent)
+        remindConsentAtMeetingStart = defaults.object(forKey: Keys.remindConsentAtMeetingStart) as? Bool ?? true
+        captureSystemAudio = defaults.object(forKey: Keys.captureSystemAudio) as? Bool ?? true
         summaryProvider = SummaryProviderKind(rawValue: defaults.string(forKey: Keys.summaryProvider) ?? "") ?? .appleIntelligence
         summaryTemplateID = defaults.string(forKey: Keys.summaryTemplateID) ?? SummaryTemplate.standard.id
         summaryLanguage = defaults.string(forKey: Keys.summaryLanguage) ?? SpokenLanguage.autoCode
@@ -182,6 +202,9 @@ final class Preferences {
         static let hotKey = "hotKey"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
         static let summaryProvider = "summaryProvider"
+        static let hasAcknowledgedRecordingConsent = "hasAcknowledgedRecordingConsent"
+        static let remindConsentAtMeetingStart = "remindConsentAtMeetingStart"
+        static let captureSystemAudio = "captureSystemAudio"
         static let summaryTemplateID = "summaryTemplateID"
         static let summaryLanguage = "summaryLanguage"
         static let autoSummarize = "autoSummarize"

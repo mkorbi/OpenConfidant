@@ -24,7 +24,10 @@ final class MeetingStore {
         Self.directory.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
+    /// Your microphone.
     func audioURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("audio.wav") }
+    /// The other side of the call (system audio), if it was recorded.
+    func systemAudioURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("system.wav") }
     private func metadataURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("meeting.json") }
     private func transcriptURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("transcript.json") }
     private func summaryURL(for id: UUID) -> URL { folder(for: id).appendingPathComponent("summary.md") }
@@ -116,7 +119,13 @@ final class MeetingStore {
                     }
                     continue
                 }
-                update(meeting.id) { $0.duration = duration }
+                var total = duration
+                let system = systemAudioURL(for: meeting.id)
+                if FileManager.default.fileExists(atPath: system.path),
+                   let systemDuration = try? WAVWriter.repairHeader(at: system, sampleRate: Int(AudioRecorder.sampleRate)) {
+                    total = max(total, systemDuration)
+                }
+                update(meeting.id) { $0.duration = total }
             }
             update(meeting.id) { $0.status = .needsTranscription }
             recovered.append(meeting.id)

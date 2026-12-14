@@ -25,7 +25,9 @@ enum CoreAudioDevices {
         var ids = [AudioDeviceID](repeating: 0, count: count)
         guard AudioObjectGetPropertyData(systemObject, &address, 0, nil, &dataSize, &ids) == noErr else { return [] }
 
-        return ids.filter { hasInputStreams($0) }
+        // Skip the private aggregate device OpenConfidant creates to capture
+        // system audio during meetings; it isn't a microphone.
+        return ids.filter { hasInputStreams($0) && name($0)?.hasPrefix("OpenConfidant") != true }
     }
 
     /// Whether the device exposes input channels (i.e. it's a microphone/input).
@@ -71,6 +73,18 @@ enum CoreAudioDevices {
     static func defaultInputDeviceID() -> AudioDeviceID? {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var device: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(systemObject, &address, 0, nil, &size, &device) == noErr,
+              device != kAudioObjectUnknown else { return nil }
+        return device
+    }
+
+    static func defaultOutputDeviceID() -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain)
         var device: AudioDeviceID = 0

@@ -43,12 +43,26 @@ final class MeetingPipeline {
         tasks[id] = Task {
             defer { finish(id) }
             do {
-                let transcript = try await transcription.transcribeFile(
+                let systemURL = store.systemAudioURL(for: id)
+                let twoSided = store.meeting(id: id)?.hasSystemAudio == true
+                    && FileManager.default.fileExists(atPath: systemURL.path)
+                // With both sides, each track is half of the progress bar.
+                let share = twoSided ? 0.5 : 1.0
+                var transcript = try await transcription.transcribeFile(
                     url: store.audioURL(for: id),
                     engine: preferences.engine,
                     model: preferences.activeModelIdentifier,
                     language: preferences.language,
-                    onProgress: { fraction in self.activity[id] = .transcribing(progress: fraction) })
+                    onProgress: { fraction in self.activity[id] = .transcribing(progress: fraction * share) })
+                if twoSided {
+                    let others = try await transcription.transcribeFile(
+                        url: systemURL,
+                        engine: preferences.engine,
+                        model: preferences.activeModelIdentifier,
+                        language: preferences.language,
+                        onProgress: { fraction in self.activity[id] = .transcribing(progress: 0.5 + fraction * 0.5) })
+                    transcript = Transcript.merge(me: transcript, others: others)
+                }
                 try store.saveTranscript(transcript, for: id)
                 store.update(id) { $0.status = .transcribed }
                 if preferences.autoSummarize, !transcript.isEmpty {
