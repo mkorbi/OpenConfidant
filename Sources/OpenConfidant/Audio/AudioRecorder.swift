@@ -55,6 +55,11 @@ final class AudioRecorder {
     private var isRunning = false
     private var isRestarting = false
     private var failedRestarts = 0
+    /// Guards against a restart storm (each restart triggering another
+    /// hardware change): after several restarts in a few seconds, pause
+    /// briefly instead of switching the mic on and off continuously.
+    private var recentRestarts: [Date] = []
+    private var restartPausedUntil: Date?
 
     // Disk writes happen on a serial queue, off the realtime audio thread.
     private let writeQueue = DispatchQueue(label: "io.koerbaecher.OpenConfidant.recording-writer")
@@ -99,6 +104,8 @@ final class AudioRecorder {
         }
         isRunning = true
         failedRestarts = 0
+        recentRestarts = []
+        restartPausedUntil = nil
         startWatchdog()
     }
 
@@ -192,6 +199,15 @@ final class AudioRecorder {
     /// unplugged): rebuild the engine and keep recording into the same file.
     private func restartAfterHardwareChange() {
         guard isRunning, !isRestarting else { return }
+        let now = Date()
+        if let until = restartPausedUntil, now < until { return } // the watchdog retries afterwards
+        recentRestarts = recentRestarts.filter { now.timeIntervalSince($0) < 3 } + [now]
+        if recentRestarts.count > 3 {
+            recentRestarts = []
+            restartPausedUntil = now.addingTimeInterval(2)
+            tearDownEngine()
+            return
+        }
         isRestarting = true
         tearDownEngine()
         do {

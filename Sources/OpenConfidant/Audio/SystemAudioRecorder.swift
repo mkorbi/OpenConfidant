@@ -8,9 +8,12 @@ import AudioToolbox
 ///
 /// A global tap captures the mixed output of every app except this one, so
 /// OpenConfidant's own sounds and meeting playback aren't recorded. The tap
-/// is read through a private aggregate device clocked by the current output
-/// device; if the output device changes mid-meeting (headphones plugged in,
-/// AirPods connected), the aggregate is rebuilt and recording continues.
+/// is read through a private aggregate device that contains *only the tap* —
+/// no hardware device. Including the output device would also open its input
+/// side when it has one (a Bluetooth headset is one device for speaker and
+/// mic), which disturbs the headset and makes the microphone recording
+/// restart over and over. If the output device changes mid-meeting, the
+/// aggregate is rebuilt with the tap's new format and recording continues.
 ///
 /// The first use triggers macOS's "System Audio Recording" permission prompt.
 /// If it's denied, the tap delivers silence.
@@ -19,7 +22,6 @@ import AudioToolbox
 final class SystemAudioRecorder {
     enum RecorderError: LocalizedError {
         case tap(OSStatus)
-        case noOutputDevice
         case aggregate(OSStatus)
         case format
         case start(OSStatus)
@@ -28,7 +30,6 @@ final class SystemAudioRecorder {
         var errorDescription: String? {
             switch self {
             case .tap(let s):          return "Couldn't tap system audio (error \(s))."
-            case .noOutputDevice:      return "No audio output device is available."
             case .aggregate(let s):    return "Couldn't set up system-audio capture (error \(s))."
             case .format:              return "System audio has an unsupported format."
             case .start(let s):        return "Couldn't start system-audio capture (error \(s))."
@@ -125,30 +126,31 @@ final class SystemAudioRecorder {
         guard status == noErr else { throw RecorderError.tap(status) }
         tapID = id
         tapUID = description.uuid.uuidString
+        tapFormat = try readTapFormat()
+    }
 
+    /// The tap's current format (it follows the output device's sample rate).
+    private func readTapFormat() throws -> AVAudioFormat {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioTapPropertyFormat, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var asbd = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         guard AudioObjectGetPropertyData(tapID, &address, 0, nil, &size, &asbd) == noErr,
               let format = AVAudioFormat(streamDescription: &asbd) else { throw RecorderError.format }
-        tapFormat = format
+        return format
     }
 
     // MARK: Aggregate device
 
     private func startAggregate() throws {
-        guard let outputID = CoreAudioDevices.defaultOutputDeviceID(),
-              let outputUID = CoreAudioDevices.uid(outputID) else { throw RecorderError.noOutputDevice }
-
+        // Tap only: no hardware sub-device (see the type's comment).
         let description: [String: Any] = [
             kAudioAggregateDeviceNameKey: "OpenConfidant System Audio",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
+            kAudioAggregateDeviceSubDeviceListKey: [[String: Any]](),
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: tapUID]],
         ]
         var id = AudioObjectID(kAudioObjectUnknown)
@@ -206,11 +208,27 @@ final class SystemAudioRecorder {
         self.outputListener = nil
     }
 
-    /// Rebuild the aggregate on the new output device; the tap stays.
+    /// The output device changed: rebuild the aggregate with the tap's new
+    /// format. Debounced, because a Bluetooth profile switch can announce
+    /// several changes in a row.
+    private var pendingRebuild: DispatchWorkItem?
+
     private func outputDeviceChanged() {
         guard isRunning else { return }
-        stopAggregate()
-        try? startAggregate()
+        pendingRebuild?.cancel()
+        let rebuild = DispatchWorkItem { [weak self] in
+            guard let self, self.isRunning else { return }
+            let newFormat = try? self.readTapFormat()
+            if let newFormat, let current = self.tapFormat, newFormat == current, self.aggregateID != kAudioObjectUnknown {
+                return // same format, capture unaffected
+            }
+            self.stopAggregate()
+            if let newFormat { self.tapFormat = newFormat }
+            self.ioQueue.sync { self.converter = nil }
+            try? self.startAggregate()
+        }
+        pendingRebuild = rebuild
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: rebuild)
     }
 
     // MARK: IO (ioQueue)
