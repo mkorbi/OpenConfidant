@@ -41,6 +41,16 @@ struct GeneralSettingsView: View {
 
             Section {
                 Toggle("Also record the other side of calls (system audio)", isOn: $prefs.captureSystemAudio)
+                Toggle("Offer to record when a call starts", isOn: $prefs.offerToRecordCalls)
+                    .help("When Zoom, Teams, Webex, Slack, FaceTime or a browser starts using the microphone, a small prompt offers to record — and to stop when the call ends.")
+                Toggle("Name meetings after the current calendar event", isOn: $prefs.useCalendarForMeetings)
+                    .help("Uses the event's title, and gives the invited people's names to the summary so they're spelled right. Nothing leaves your Mac unless you use a cloud model for summaries.")
+                    .onChange(of: prefs.useCalendarForMeetings) { _, on in
+                        guard on else { return }
+                        Task {
+                            if !(await CalendarLookup.shared.requestAccess()) { prefs.useCalendarForMeetings = false }
+                        }
+                    }
                 Toggle("Remind me to ask for consent when a meeting starts", isOn: $prefs.remindConsentAtMeetingStart)
                 Picker("Delete meeting recordings after", selection: $prefs.deleteMeetingAudioAfterDays) {
                     Text("Never").tag(0)
@@ -74,8 +84,37 @@ struct GeneralSettingsView: View {
                 Text("Long recordings like meetings aren't pasted — their transcript is saved as a text file. Audio is written to disk while you talk, so quitting or a crash doesn't lose it: unfinished recordings are transcribed on next launch.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+
+            Section {
+                LabeledContent("Claude Code (MCP)") {
+                    Button("Copy Command") { copy("claude mcp add openconfidant -- \(Self.quoted(Self.cliPath)) mcp") }
+                }
+                LabeledContent("Terminal command") {
+                    Button("Copy Install Command") {
+                        copy("mkdir -p ~/.local/bin && ln -sf \(Self.quoted(Self.cliPath)) ~/.local/bin/openconfidant")
+                    }
+                }
+            } header: {
+                Text("Use Meetings in Other Tools")
+            } footer: {
+                Text("A read-only command-line tool inside the app lists, shows and searches your meetings. As an MCP server it lets Claude Code and other AI tools look up your meeting summaries and transcripts — paste the copied command into Terminal. Anything those tools read goes to their AI service.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .onAppear { launchAtLogin = LaunchAtLogin.isEnabled }
+    }
+
+    static var cliPath: String {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/openconfidant-cli").path
+    }
+
+    static func quoted(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }

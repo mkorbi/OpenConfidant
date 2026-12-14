@@ -175,6 +175,7 @@ final class MeetingPipeline {
                 template: SummaryTemplate.template(id: templateID),
                 startedAt: meeting.startedAt,
                 duration: meeting.duration,
+                attendees: meeting.attendees ?? [],
                 progress: { [weak self] step in
                     Task { @MainActor in
                         if self?.activity[id] != nil { self?.activity[id] = .summarizing(step: step) }

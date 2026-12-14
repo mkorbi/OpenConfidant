@@ -156,7 +156,15 @@ final class RecordingController {
             var meeting: Meeting?
             let fileURL: URL
             if isMeeting {
-                let created = try meetings.store.create(startedAt: startedAt)
+                var created = try meetings.store.create(startedAt: startedAt)
+                if preferences.useCalendarForMeetings, let event = CalendarLookup.shared.event(at: startedAt) {
+                    meetings.store.update(created.id) {
+                        $0.title = event.title
+                        $0.titleIsCustom = true
+                        $0.attendees = event.attendees.isEmpty ? nil : event.attendees
+                    }
+                    created = meetings.store.meeting(id: created.id) ?? created
+                }
                 meeting = created
                 fileURL = meetings.store.audioURL(for: created.id)
             } else {

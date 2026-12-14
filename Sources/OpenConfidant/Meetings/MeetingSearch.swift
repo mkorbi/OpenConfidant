@@ -27,18 +27,19 @@ struct MeetingSearch {
         guard !words.isEmpty else { return meetings.map { Hit(meeting: $0, snippet: nil) } }
         return meetings.compactMap { meeting in
             let doc = document(meeting)
-            let haystacks = [meeting.title, doc.summary] + doc.segments.map(\.text)
+            let haystacks = [meeting.title, doc.summary] + (meeting.attendees ?? []) + doc.segments.map(\.text)
             let allFound = words.allSatisfy { word in
                 haystacks.contains { $0.range(of: word, options: options) != nil }
             }
             guard allFound else { return nil }
-            return Hit(meeting: meeting, snippet: snippet(for: words, title: meeting.title, doc: doc))
+            return Hit(meeting: meeting, snippet: snippet(for: words, title: meeting.title, attendees: meeting.attendees ?? [], doc: doc))
         }
     }
 
     /// The first transcript line containing a query word (with its time),
-    /// else the summary passage around it. None when the title matched.
-    static func snippet(for words: [String], title: String, doc: Document) -> String? {
+    /// else the summary passage around it, else the matching invitee.
+    /// None when the title matched.
+    static func snippet(for words: [String], title: String, attendees: [String] = [], doc: Document) -> String? {
         if words.allSatisfy({ title.range(of: $0, options: options) != nil }) { return nil }
         for word in words {
             if let segment = doc.segments.first(where: { $0.text.range(of: word, options: options) != nil }) {
@@ -49,7 +50,8 @@ struct MeetingSearch {
         for word in words where doc.summary.range(of: word, options: options) != nil {
             return excerpt(MarkdownBlock.plainText(doc.summary.replacingOccurrences(of: "\n", with: " ")), around: word)
         }
-        return nil
+        let invited = attendees.filter { name in words.contains { name.range(of: $0, options: options) != nil } }
+        return invited.isEmpty ? nil : "Invited: " + invited.joined(separator: ", ")
     }
 
     /// About 80 characters of `text` around the first occurrence of `word`.

@@ -16,6 +16,7 @@ struct OpenConfidantApp: App {
     @State private var controller: RecordingController
     @State private var queue: TranscriptionQueue
     @State private var meetings: MeetingPipeline
+    @State private var callDetector: CallDetector
 
     init() {
         let appState = AppState()
@@ -27,11 +28,20 @@ struct OpenConfidantApp: App {
         _models = State(initialValue: ModelManager())
         let meetings = MeetingPipeline(store: MeetingStore(), transcription: transcription, preferences: preferences)
         _meetings = State(initialValue: meetings)
-        _controller = State(initialValue: RecordingController(
+        let controller = RecordingController(
             appState: appState,
             preferences: preferences,
             transcription: transcription,
-            meetings: meetings))
+            meetings: meetings)
+        _controller = State(initialValue: controller)
+        let callDetector = CallDetector(
+            preferences: preferences,
+            isRecording: { appState.isRecording },
+            isRecordingMeeting: { appState.recordingIsMeeting },
+            startMeeting: { controller.startMeeting() },
+            stopMeeting: { if appState.recordingIsMeeting { controller.stop() } })
+        callDetector.start()
+        _callDetector = State(initialValue: callDetector)
         let queue = TranscriptionQueue(transcription: transcription, preferences: preferences)
         _queue = State(initialValue: queue)
 

@@ -22,12 +22,18 @@ enum MeetingExporter {
 
     static func markdown(meeting: Meeting, summary: String?, transcript: Transcript?) -> String {
         var parts = ["# \(meeting.title)", "_\(subtitle(meeting))_"]
+        if let invited = invitedLine(meeting) { parts.append("_\(invited)_") }
         if let summary { parts.append(summary) }
         if let transcript, !transcript.isEmpty {
             parts.append("## Transcript")
             parts.append(transcript.timestampedText.components(separatedBy: "\n").joined(separator: "  \n"))
         }
         return parts.joined(separator: "\n\n") + "\n"
+    }
+
+    static func invitedLine(_ meeting: Meeting) -> String? {
+        guard let attendees = meeting.attendees, !attendees.isEmpty else { return nil }
+        return "Invited: " + attendees.joined(separator: ", ")
     }
 
     static func subtitle(_ meeting: Meeting) -> String {
@@ -52,7 +58,10 @@ enum MeetingExporter {
         }
 
         add(inline(meeting.title, size: 22, weight: .bold), spacingAfter: 2)
-        add(inline(subtitle(meeting), size: 11, color: .secondaryLabelColor), spacingAfter: 14)
+        add(inline(subtitle(meeting), size: 11, color: .secondaryLabelColor), spacingAfter: invitedLine(meeting) == nil ? 14 : 2)
+        if let invited = invitedLine(meeting) {
+            add(inline(invited, size: 11, color: .secondaryLabelColor), spacingAfter: 14)
+        }
 
         if let summary {
             for block in MarkdownBlock.parse(summary) {

@@ -34,6 +34,8 @@ struct Meeting: Codable, Identifiable, Hashable {
     /// e.g. "Claude · claude-opus-5-5" — who wrote the current summary.
     var summaryGeneratedBy: String?
     var summaryGeneratedAt: Date?
+    /// People invited, from the calendar event the meeting belongs to.
+    var attendees: [String]?
     /// Action items already added to Reminders (so they aren't added twice).
     var remindersAdded: [String]?
     /// When the audio files were deleted to save space (transcript and summary stay).

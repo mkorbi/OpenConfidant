@@ -84,6 +84,16 @@ final class Preferences {
         didSet { defaults.set(captureSystemAudio, forKey: Keys.captureSystemAudio) }
     }
 
+    /// Show a prompt to record when a call app starts using the microphone.
+    var offerToRecordCalls: Bool {
+        didSet { defaults.set(offerToRecordCalls, forKey: Keys.offerToRecordCalls) }
+    }
+
+    /// Take a meeting's title and attendees from the current calendar event.
+    var useCalendarForMeetings: Bool {
+        didSet { defaults.set(useCalendarForMeetings, forKey: Keys.useCalendarForMeetings) }
+    }
+
     /// Delete meeting recordings (not transcripts or summaries) this many
     /// days after the meeting; 0 keeps them forever.
     var deleteMeetingAudioAfterDays: Int {
@@ -156,6 +166,8 @@ final class Preferences {
         remindConsentAtMeetingStart = defaults.object(forKey: Keys.remindConsentAtMeetingStart) as? Bool ?? true
         captureSystemAudio = defaults.object(forKey: Keys.captureSystemAudio) as? Bool ?? true
         deleteMeetingAudioAfterDays = defaults.integer(forKey: Keys.deleteMeetingAudioAfterDays)
+        offerToRecordCalls = defaults.object(forKey: Keys.offerToRecordCalls) as? Bool ?? true
+        useCalendarForMeetings = defaults.bool(forKey: Keys.useCalendarForMeetings)
         summaryProvider = SummaryProviderKind(rawValue: defaults.string(forKey: Keys.summaryProvider) ?? "") ?? .appleIntelligence
         summaryTemplateID = defaults.string(forKey: Keys.summaryTemplateID) ?? SummaryTemplate.standard.id
         summaryLanguage = defaults.string(forKey: Keys.summaryLanguage) ?? SpokenLanguage.autoCode
@@ -213,6 +225,8 @@ final class Preferences {
         static let remindConsentAtMeetingStart = "remindConsentAtMeetingStart"
         static let captureSystemAudio = "captureSystemAudio"
         static let deleteMeetingAudioAfterDays = "deleteMeetingAudioAfterDays"
+        static let offerToRecordCalls = "offerToRecordCalls"
+        static let useCalendarForMeetings = "useCalendarForMeetings"
         static let summaryTemplateID = "summaryTemplateID"
         static let summaryLanguage = "summaryLanguage"
         static let autoSummarize = "autoSummarize"

@@ -24,10 +24,14 @@ struct SummaryService {
         template: SummaryTemplate,
         startedAt: Date,
         duration: TimeInterval,
+        attendees: [String] = [],
         progress: @escaping (String) -> Void
     ) async throws -> MeetingSummary {
         let full = transcript.timestampedText
-        let system = systemPrompt(labelledSpeakers: transcript.hasSpeakers)
+        var system = systemPrompt(labelledSpeakers: transcript.hasSpeakers)
+        if !attendees.isEmpty {
+            system += "\n\nPeople invited to the meeting (from the calendar): \(attendees.joined(separator: ", ")). Use these spellings when the transcript mentions them. Not everyone invited necessarily attended or spoke."
+        }
         guard !full.isEmpty else { throw SummaryError("The transcript is empty — there's nothing to summarise.") }
 
         // Leave room for instructions in the request.

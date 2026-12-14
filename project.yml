@@ -47,3 +47,25 @@ targets:
     dependencies:
       - package: ArgmaxOSS
         product: WhisperKit
+      # Read-only CLI + MCP server, shipped inside the app bundle (Contents/MacOS).
+      - target: openconfidant-cli
+        embed: true
+        codeSign: false
+        copy:
+          destination: executables
+
+  openconfidant-cli:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Sources/CLI
+      - path: Sources/OpenConfidant/Meetings/Meeting.swift
+      - path: Sources/OpenConfidant/Meetings/MeetingSearch.swift
+      - path: Sources/OpenConfidant/Meetings/MeetingExporter.swift
+      - path: Sources/OpenConfidant/Meetings/MarkdownView.swift
+      - path: Sources/OpenConfidant/Transcription/Transcript.swift
+    settings:
+      base:
+        PRODUCT_NAME: openconfidant-cli
+        PRODUCT_BUNDLE_IDENTIFIER: io.koerbaecher.OpenConfidant.cli
+        SKIP_INSTALL: YES

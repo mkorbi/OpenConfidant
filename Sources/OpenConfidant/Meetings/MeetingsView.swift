@@ -9,6 +9,7 @@ struct MeetingsView: View {
     @Environment(AppState.self) private var appState
     @State private var selection: UUID?
     @State private var query = ""
+    @State private var askingAll = false
 
     private var store: MeetingStore { pipeline.store }
 
@@ -41,6 +42,11 @@ struct MeetingsView: View {
             }
             .toolbar {
                 ToolbarItem {
+                    Button { askingAll = true } label: { Label("Ask All Meetings", systemImage: "bubble.left.and.text.bubble.right") }
+                        .help("Ask a question across all your meetings")
+                        .disabled(!store.meetings.contains { $0.status == .transcribed })
+                }
+                ToolbarItem {
                     if appState.recordingIsMeeting {
                         Button { controller.stop() } label: { Label("Stop Meeting", systemImage: "stop.circle.fill") }
                             .tint(.red)
@@ -59,6 +65,19 @@ struct MeetingsView: View {
             }
         }
         .frame(minWidth: 760, minHeight: 480)
+        .sheet(isPresented: $askingAll) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Ask All Meetings").font(.headline)
+                    Spacer()
+                    Button("Done") { askingAll = false }.keyboardShortcut(.cancelAction)
+                }
+                .padding(12)
+                Divider()
+                MeetingAskView(scope: .all)
+            }
+            .frame(width: 640, height: 560)
+        }
         .onAppear {
             store.reload()
             if selection == nil { selection = store.meetings.first?.id }
@@ -124,7 +143,7 @@ private struct MeetingDetailView: View {
     @Environment(Preferences.self) private var preferences
     let meeting: Meeting
 
-    private enum Tab: String, CaseIterable { case summary = "Summary", transcript = "Transcript" }
+    private enum Tab: String, CaseIterable { case summary = "Summary", transcript = "Transcript", ask = "Ask" }
 
     @State private var tab: Tab = .summary
     @State private var title = ""
@@ -178,6 +197,10 @@ private struct MeetingDetailView: View {
                     Label(Transcript.timestamp(meeting.duration), systemImage: "clock")
                 }
                 Spacer()
+                if let attendees = meeting.attendees, !attendees.isEmpty {
+                    Label(attendees.count == 1 ? attendees[0] : "\(attendees.count) people", systemImage: "person.crop.circle")
+                        .help("Invited: " + attendees.joined(separator: ", "))
+                }
                 if meeting.audioDeletedAt != nil {
                     Label("Audio deleted", systemImage: "waveform.slash")
                         .help("The recording was deleted to save space (Settings › General › Meetings). Transcript and summary are kept.")
@@ -206,7 +229,7 @@ private struct MeetingDetailView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 260)
+            .frame(maxWidth: 320)
             .padding(.top, 4)
         }
     }
@@ -252,6 +275,7 @@ private struct MeetingDetailView: View {
             switch tab {
             case .summary:    summaryPane
             case .transcript: transcriptPane
+            case .ask:        MeetingAskView(scope: .meeting(meeting.id))
             }
         }
     }
