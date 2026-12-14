@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"          # Swift 5 language mode during bring-up (avoids Swift 6 strict-concurrency churn)
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "2"
     # Local-dev signing: ad-hoc ("Sign to Run Locally"), no team required.
     # For distribution, switch to Automatic signing + a Team and turn Hardened Runtime on.
     CODE_SIGN_STYLE: Manual
