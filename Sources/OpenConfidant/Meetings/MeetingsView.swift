@@ -201,20 +201,24 @@ private struct MeetingDetailView: View {
     private var content: some View {
         switch (meeting.status, activity) {
         case (.recording, _):
-            VStack(spacing: 16) {
+            VStack(spacing: 0) {
                 if preferences.remindConsentAtMeetingStart {
                     Label("Let everyone know you're recording, and make sure they agree.", systemImage: "hand.raised")
                         .padding(10)
                         .background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                        .padding(.top, 16)
                 }
-                placeholder("Recording…", systemImage: "record.circle",
-                            detail: "The transcript and summary appear here when you stop the meeting.")
+                if let live = pipeline.liveTranscripts[meeting.id], !live.isEmpty {
+                    segmentList(live.segments, live: true)
+                } else {
+                    placeholder("Recording…", systemImage: "record.circle",
+                                detail: "The transcript appears here as the meeting goes on, about every 20 seconds of speech.")
+                }
             }
-            .padding(.top, 20)
         case (_, .transcribing(let progress)?):
             VStack(spacing: 12) {
                 if let progress, progress > 0 { ProgressView(value: progress).frame(width: 240) } else { ProgressView() }
-                Text("Transcribing…").foregroundStyle(.secondary)
+                Text(progress == nil ? "Finishing the transcript…" : "Transcribing…").foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case (.needsTranscription, nil), (.failed, nil):
@@ -303,14 +307,44 @@ private struct MeetingDetailView: View {
     // MARK: Transcript
 
     private var transcriptPane: some View {
+        segmentList(transcript?.segments ?? [], live: false)
+            .overlay(alignment: .topTrailing) {
+                if let transcript, !transcript.isEmpty {
+                    HStack {
+                        Button("Re-transcribe") { pipeline.transcribe(meeting.id, summarize: false) }
+                            .help("Transcribe the whole recording again with the model chosen in Settings › Model — e.g. a larger one for better accuracy. The summary is kept.")
+                        Button { copy(transcript.timestampedText) } label: { Image(systemName: "doc.on.doc") }
+                            .help("Copy transcript")
+                    }
+                    .buttonStyle(.bordered)
+                    .padding(12)
+                }
+            }
+    }
+
+    /// Timestamped transcript lines. While `live`, it follows the newest line.
+    private func segmentList(_ segments: [TranscriptSegment], live: Bool) -> some View {
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
-                ForEach(transcript?.segments ?? []) { segment in
+                if live {
+                    Label("Live transcript — updates as the meeting goes on", systemImage: "waveform")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 4)
+                }
+                ForEach(segments) { segment in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Button(Transcript.timestamp(segment.start)) { player.play(from: segment.start) }
-                            .buttonStyle(.link)
-                            .monospacedDigit()
-                            .help("Play from here")
+                        if live {
+                            Text(Transcript.timestamp(segment.start))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        } else {
+                            Button(Transcript.timestamp(segment.start)) { player.play(from: segment.start) }
+                                .buttonStyle(.link)
+                                .monospacedDigit()
+                                .help("Play from here")
+                        }
                         if let speaker = segment.speaker {
                             Text(speaker.label)
                                 .font(.caption.bold())
@@ -323,17 +357,16 @@ private struct MeetingDetailView: View {
                     }
                     .padding(.vertical, 2)
                     .background(isPlaying(segment) ? Color.accentColor.opacity(0.12) : .clear)
+                    .id(segment.id)
                 }
             }
             .padding(20)
         }
-        .overlay(alignment: .topTrailing) {
-            if let transcript, !transcript.isEmpty {
-                Button { copy(transcript.timestampedText) } label: { Image(systemName: "doc.on.doc") }
-                    .help("Copy transcript")
-                    .buttonStyle(.bordered)
-                    .padding(12)
+        .onChange(of: segments.count) {
+            if live, let last = segments.last {
+                withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
             }
+        }
         }
     }
 

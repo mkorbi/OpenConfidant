@@ -13,6 +13,10 @@ protocol TranscriptionEngine: AnyObject {
     /// Transcribe an audio file into timestamped segments. `language` is an
     /// ISO 639-1 code, or nil to auto-detect. `progress` reports 0...1.
     func transcribe(fileURL: URL, language: String?, progress: (@Sendable (Double) -> Void)?) async throws -> Transcript
+
+    /// Transcribe 16 kHz mono samples (used for live meeting chunks).
+    /// Segment times are relative to the first sample.
+    func transcribe(samples: [Float], language: String?) async throws -> Transcript
 }
 
 enum TranscriptionError: LocalizedError {

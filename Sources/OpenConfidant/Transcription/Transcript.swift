@@ -29,6 +29,13 @@ struct TranscriptSegment: Codable, Hashable, Identifiable {
 /// A transcription result: timestamped segments plus the plain text.
 struct Transcript: Codable, Hashable {
     var segments: [TranscriptSegment]
+    /// The language the engine detected (ISO 639-1), if it reported one.
+    var language: String?
+
+    init(segments: [TranscriptSegment], language: String? = nil) {
+        self.segments = segments
+        self.language = language
+    }
 
     static let empty = Transcript(segments: [])
 
@@ -77,7 +84,8 @@ struct Transcript: Codable, Hashable {
             s.speaker = .me
             return s
         }
-        return Transcript(segments: (meSegments + othersSegments).sorted { $0.start < $1.start })
+        return Transcript(segments: (meSegments + othersSegments).sorted { $0.start < $1.start },
+                          language: me.language ?? others.language)
     }
 
     /// Lower-cased words, ignoring punctuation.

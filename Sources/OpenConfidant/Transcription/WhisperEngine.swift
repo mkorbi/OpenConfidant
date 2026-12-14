@@ -49,8 +49,18 @@ final class WhisperEngine: TranscriptionEngine {
         let results: [TranscriptionResult] = try await whisperKit.transcribe(
             audioPath: fileURL.path, decodeOptions: options)
         progress?(1)
+        return Self.transcript(from: results)
+    }
 
-        // With VAD chunking, segment times are already relative to the whole file.
+    func transcribe(samples: [Float], language: String?) async throws -> Transcript {
+        guard let whisperKit else { throw TranscriptionError.notLoaded }
+        let options = DecodingOptions(task: .transcribe, language: language, chunkingStrategy: .vad)
+        let results: [TranscriptionResult] = try await whisperKit.transcribe(audioArray: samples, decodeOptions: options)
+        return Self.transcript(from: results)
+    }
+
+    private static func transcript(from results: [TranscriptionResult]) -> Transcript {
+        // With VAD chunking, segment times are already relative to the whole input.
         let segments = results
             .flatMap(\.segments)
             .sorted { $0.start < $1.start }
@@ -59,7 +69,8 @@ final class WhisperEngine: TranscriptionEngine {
                 guard !text.isEmpty else { return nil }
                 return TranscriptSegment(start: TimeInterval(segment.start), end: TimeInterval(segment.end), text: text)
             }
-        return Transcript(segments: segments)
+        let language = results.first { !$0.language.isEmpty }?.language
+        return Transcript(segments: segments, language: language)
     }
 
     /// Strip Whisper's special tokens (`<|0.00|>`, `<|endoftext|>`, …).

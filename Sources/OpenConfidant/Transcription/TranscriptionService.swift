@@ -60,6 +60,26 @@ final class TranscriptionService {
         return try await job.value
     }
 
+    /// Transcribe raw 16 kHz mono samples (a live meeting chunk), queued
+    /// behind any other transcription. `language` is a code or `SpokenLanguage.autoCode`.
+    func transcribeSamples(
+        _ samples: [Float],
+        engine kind: TranscriptionEngineKind,
+        model: String,
+        language: String
+    ) async throws -> Transcript {
+        jobsInFlight += 1
+        defer { jobsInFlight -= 1 }
+        let previous = lastJob
+        let job = Task { () async throws -> Transcript in
+            await previous?.value
+            let engine = try await self.prepared(kind: kind, model: model, onStatus: nil)
+            return try await engine.transcribe(samples: samples, language: self.requestedLanguage(language))
+        }
+        lastJob = Task { _ = try? await job.value }
+        return try await job.value
+    }
+
     // MARK: Private
 
     private func prepared(

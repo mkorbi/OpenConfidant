@@ -191,6 +191,7 @@ final class RecordingController {
                 : preferences.remindConsentAtMeetingStart ? "Recording meeting — let everyone know you're recording."
                 : "Recording meeting…"
             if let systemAudioNote { appState.statusMessage = systemAudioNote }
+            if let meeting { meetings.startLive(meeting.id) }
             if preferences.playFeedbackSound { SoundFeedback.play(.start) }
         } catch {
             appState.fail(error.localizedDescription)
@@ -233,6 +234,7 @@ final class RecordingController {
             meetings.store.update(id) { $0.hasSystemAudio = false }
         }
         guard let recording, recording.duration >= 1 else {
+            meetings.discardLive(id)
             if let system { try? FileManager.default.removeItem(at: system.url) }
             meetings.store.delete(id)
             appState.settleAfterRecording("No audio captured — check the microphone.")
@@ -244,7 +246,7 @@ final class RecordingController {
         }
         appState.settleAfterRecording((recording.writeError ?? system?.writeError).map { "Meeting saved, but some audio couldn't be written: \($0)" }
             ?? "Meeting saved — transcribing and summarising (see Meetings).")
-        meetings.transcribe(id)
+        meetings.finishRecording(id)
     }
 
     /// The microphone vanished and couldn't be recovered: keep what was
