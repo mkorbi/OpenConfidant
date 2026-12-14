@@ -170,7 +170,7 @@ func runMCPServer() {
             reply([
                 "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
                 "capabilities": ["tools": [:]],
-                "serverInfo": ["name": "openconfidant", "version": "0.2.0"],
+                "serverInfo": ["name": "openconfidant", "version": "0.2.1"],
                 "instructions": "Read-only access to meetings recorded with OpenConfidant on this Mac: summaries, action items and timestamped transcripts.",
             ])
         case "ping":
