@@ -93,7 +93,7 @@ final class TranscriptionQueue {
                 language: preferences.language,
                 onProgress: { [weak self] fraction in
                     self?.update(item.id) { $0.progress = fraction }
-                })
+                }).text
 
             let transcriptURL = text.isEmpty ? nil : try? RecordingStore.saveTranscript(
                 text, baseName: item.url.deletingPathExtension().lastPathComponent)

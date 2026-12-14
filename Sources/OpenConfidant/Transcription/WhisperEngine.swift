@@ -24,7 +24,7 @@ final class WhisperEngine: TranscriptionEngine {
         NotificationCenter.default.post(name: .modelDidLoad, object: nil, userInfo: info)
     }
 
-    func transcribe(fileURL: URL, language: String?, progress: (@Sendable (Double) -> Void)?) async throws -> String {
+    func transcribe(fileURL: URL, language: String?, progress: (@Sendable (Double) -> Void)?) async throws -> Transcript {
         guard let whisperKit else { throw TranscriptionError.notLoaded }
 
         // VAD chunking splits long audio at pauses instead of fixed 30 s windows:
@@ -50,9 +50,21 @@ final class WhisperEngine: TranscriptionEngine {
             audioPath: fileURL.path, decodeOptions: options)
         progress?(1)
 
-        return results
-            .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        // With VAD chunking, segment times are already relative to the whole file.
+        let segments = results
+            .flatMap(\.segments)
+            .sorted { $0.start < $1.start }
+            .compactMap { segment -> TranscriptSegment? in
+                let text = Self.clean(segment.text)
+                guard !text.isEmpty else { return nil }
+                return TranscriptSegment(start: TimeInterval(segment.start), end: TimeInterval(segment.end), text: text)
+            }
+        return Transcript(segments: segments)
+    }
+
+    /// Strip Whisper's special tokens (`<|0.00|>`, `<|endoftext|>`, …).
+    private static func clean(_ text: String) -> String {
+        text.replacingOccurrences(of: "<\\|[^|>]*\\|>", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

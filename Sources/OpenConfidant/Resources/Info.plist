@@ -36,6 +36,12 @@
 	<string>OpenConfidant records from your selected microphone to transcribe speech to text on-device.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>OpenConfidant inserts transcribed text into the app you're currently using.</string>
+	<!-- Plain HTTP only to local servers (Ollama, LM Studio) for summaries. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSSupportsSuddenTermination</key>
 	<true/>
 	<key>NSSupportsAutomaticTermination</key>

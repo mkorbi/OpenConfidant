@@ -11,6 +11,7 @@ final class RecordingController {
 
     private let recorder = AudioRecorder()
     private let transcription: TranscriptionService
+    private let meetings: MeetingPipeline
     private let appState: AppState
     private let preferences: Preferences
     private let shortcuts: ShortcutManager
@@ -20,14 +21,21 @@ final class RecordingController {
     /// Whether the global shortcut listener is currently active.
     private(set) var shortcutsEnabled = false
 
-    init(appState: AppState, preferences: Preferences, transcription: TranscriptionService) {
+    /// The meeting being recorded, if the current recording is a meeting.
+    private(set) var activeMeetingID: UUID?
+
+    init(appState: AppState, preferences: Preferences, transcription: TranscriptionService, meetings: MeetingPipeline) {
         self.appState = appState
         self.preferences = preferences
         self.transcription = transcription
+        self.meetings = meetings
         self.shortcuts = ShortcutManager(config: preferences.hotKey)
 
         recorder.onLevel = { [weak appState] level in
             appState?.inputLevel = Double(level)
+        }
+        recorder.onInputLost = { [weak self] message in
+            MainActor.assumeIsolated { self?.inputLost(message) }
         }
         shortcuts.onPress = { [weak self] in
             Task { @MainActor in self?.handleShortcutPress() }
@@ -77,6 +85,8 @@ final class RecordingController {
     }
 
     private func handleShortcutPress() {
+        // The dictation shortcut must not end a meeting by accident.
+        guard activeMeetingID == nil else { return }
         switch preferences.recordingMode {
         case .toggle:       toggle()
         case .holdToRecord: start()
@@ -84,7 +94,7 @@ final class RecordingController {
     }
 
     private func handleShortcutRelease() {
-        if preferences.recordingMode == .holdToRecord {
+        if activeMeetingID == nil, preferences.recordingMode == .holdToRecord {
             stop()
         }
     }
@@ -99,12 +109,21 @@ final class RecordingController {
         }
     }
 
+    /// Starts a new recording. Allowed while earlier recordings are still
+    /// transcribing — they finish in the background, one after another.
     func start() {
-        guard !appState.isBusy else { return }
-        Task { await beginRecording() }
+        guard !appState.isRecording else { return }
+        Task { await beginRecording(meeting: false) }
     }
 
-    private func beginRecording() async {
+    /// Record a meeting: no paste; it's saved to the meeting library,
+    /// transcribed, and summarised.
+    func startMeeting() {
+        guard !appState.isRecording else { return }
+        Task { await beginRecording(meeting: true) }
+    }
+
+    private func beginRecording(meeting isMeeting: Bool) async {
         guard await Permissions.ensureMicrophone() else {
             appState.fail("Microphone access is off. Turn it on in System Settings › Privacy & Security › Microphone.")
             return
@@ -112,12 +131,28 @@ final class RecordingController {
         do {
             let deviceID = microphones.resolveDeviceID(uid: preferences.selectedMicrophoneID)
             let startedAt = Date()
+            var meeting: Meeting?
+            let fileURL: URL
+            if isMeeting {
+                let created = try meetings.store.create(startedAt: startedAt)
+                meeting = created
+                fileURL = meetings.store.audioURL(for: created.id)
+            } else {
+                fileURL = RecordingStore.newRecordingURL(date: startedAt)
+            }
             // Audio streams to disk as it's captured: flat memory, crash-safe.
-            try recorder.start(deviceID: deviceID, fileURL: RecordingStore.newRecordingURL(date: startedAt))
+            do {
+                try recorder.start(deviceID: deviceID, fileURL: fileURL)
+            } catch {
+                if let meeting { meetings.store.delete(meeting.id) }
+                throw error
+            }
+            activeMeetingID = meeting?.id
+            appState.recordingIsMeeting = isMeeting
             keepAwake.begin()
             appState.recordingStartedAt = startedAt
             appState.recordingState = .recording
-            appState.statusMessage = "Recording…"
+            appState.statusMessage = isMeeting ? "Recording meeting…" : "Recording…"
             if preferences.playFeedbackSound { SoundFeedback.play(.start) }
         } catch {
             appState.fail(error.localizedDescription)
@@ -129,16 +164,23 @@ final class RecordingController {
         let recording = recorder.stop()
         appState.inputLevel = 0
         appState.recordingStartedAt = nil
+        appState.recordingIsMeeting = false
+
+        if let meetingID = activeMeetingID {
+            activeMeetingID = nil
+            finishMeeting(meetingID, recording: recording)
+            return
+        }
 
         // Require a little audio so we don't run the model on empty input.
         guard let recording, recording.duration >= 0.2 else {
             if let recording { try? FileManager.default.removeItem(at: recording.url) }
             keepAwake.end()
-            appState.recordingState = .idle
-            appState.statusMessage = "No audio captured — check the microphone."
+            appState.settleAfterRecording("No audio captured — check the microphone.")
             return
         }
 
+        appState.pendingTranscriptions += 1
         appState.recordingState = .transcribing
         appState.transcriptionProgress = nil
         appState.statusMessage = recording.writeError.map { "Transcribing (some audio couldn't be saved: \($0))…" }
@@ -146,10 +188,34 @@ final class RecordingController {
         Task { await runTranscription(recording) }
     }
 
+    private func finishMeeting(_ id: UUID, recording: RecordingResult?) {
+        keepAwake.end()
+        guard let recording, recording.duration >= 1 else {
+            meetings.store.delete(id)
+            appState.settleAfterRecording("No audio captured — check the microphone.")
+            return
+        }
+        meetings.store.update(id) {
+            $0.duration = recording.duration
+            $0.status = .needsTranscription
+        }
+        appState.settleAfterRecording(recording.writeError.map { "Meeting saved, but some audio couldn't be written: \($0)" }
+            ?? "Meeting saved — transcribing and summarising (see Meetings).")
+        meetings.transcribe(id)
+    }
+
+    /// The microphone vanished and couldn't be recovered: keep what was
+    /// captured and transcribe it rather than recording silence.
+    private func inputLost(_ message: String) {
+        guard appState.isRecording else { return }
+        stop()
+        appState.statusMessage = message + " Transcribing what was recorded…"
+    }
+
     private func runTranscription(_ recording: RecordingResult) async {
         defer {
             keepAwake.end()
-            appState.transcriptionProgress = nil
+            if !appState.isRecording { appState.transcriptionProgress = nil }
         }
         do {
             let text = try await transcription.transcribeFile(
@@ -157,16 +223,18 @@ final class RecordingController {
                 engine: preferences.engine,
                 model: preferences.activeModelIdentifier,
                 language: preferences.language,
-                onStatus: { [weak appState] status in appState?.statusMessage = status },
-                onProgress: { [weak appState] fraction in appState?.transcriptionProgress = fraction })
+                onStatus: { [weak appState] status in appState?.transcriptionStatus(status) },
+                onProgress: { [weak appState] fraction in appState?.transcriptionProgress = fraction }).text
 
+            appState.pendingTranscriptions -= 1
             appState.finish(transcript: text)
-            if preferences.playFeedbackSound { SoundFeedback.play(.stop) }
+            if preferences.playFeedbackSound, !appState.isRecording { SoundFeedback.play(.stop) }
             // Only drop the audio once the text is safely delivered.
             if deliver(text, for: recording) {
                 try? FileManager.default.removeItem(at: recording.url)
             }
         } catch {
+            appState.pendingTranscriptions -= 1
             // Keep the audio so nothing is lost — it's retried on next launch.
             appState.fail("Transcription failed (\(error.localizedDescription)). The recording was kept and will be retried next launch.")
         }
@@ -198,11 +266,11 @@ final class RecordingController {
             let url = try RecordingStore.saveTranscript(
                 text, baseName: recording.url.deletingPathExtension().lastPathComponent)
             appState.lastSavedTranscriptURL = url
-            appState.statusMessage = "Saved \(Self.format(recording.duration)) transcript"
-                + (preferences.copyToClipboard ? " · copied to clipboard" : "")
+            appState.transcriptionStatus("Saved \(Self.format(recording.duration)) transcript"
+                + (preferences.copyToClipboard ? " · copied to clipboard" : ""))
             return true
         } catch {
-            appState.statusMessage = "Couldn't save the transcript: \(error.localizedDescription)"
+            appState.transcriptionStatus("Couldn't save the transcript: \(error.localizedDescription)")
             return false
         }
     }

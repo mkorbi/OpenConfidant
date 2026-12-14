@@ -36,7 +36,7 @@ final class TranscriptionService {
         language: String,
         onStatus: ((String) -> Void)? = nil,
         onProgress: ((Double) -> Void)? = nil
-    ) async throws -> String {
+    ) async throws -> Transcript {
         if jobsInFlight > 0 { onStatus?("Waiting for another transcription to finish…") }
         jobsInFlight += 1
         defer { jobsInFlight -= 1 }
@@ -47,7 +47,7 @@ final class TranscriptionService {
         }
 
         let previous = lastJob
-        let job = Task { () async throws -> String in
+        let job = Task { () async throws -> Transcript in
             await previous?.value
             let engine = try await self.prepared(kind: kind, model: model, onStatus: onStatus)
             onStatus?("Transcribing…")

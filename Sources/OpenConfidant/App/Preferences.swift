@@ -67,6 +67,48 @@ final class Preferences {
         didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
     }
 
+    // MARK: Meeting summaries
+
+    var summaryProvider: SummaryProviderKind {
+        didSet { defaults.set(summaryProvider.rawValue, forKey: Keys.summaryProvider) }
+    }
+
+    /// Default template for new summaries.
+    var summaryTemplateID: String {
+        didSet { defaults.set(summaryTemplateID, forKey: Keys.summaryTemplateID) }
+    }
+
+    /// Language code for summaries, or `SpokenLanguage.autoCode` to match the meeting.
+    var summaryLanguage: String {
+        didSet { defaults.set(summaryLanguage, forKey: Keys.summaryLanguage) }
+    }
+
+    /// Summarise automatically once a meeting is transcribed.
+    var autoSummarize: Bool {
+        didSet { defaults.set(autoSummarize, forKey: Keys.autoSummarize) }
+    }
+
+    var ollamaBaseURL: String {
+        didSet { defaults.set(ollamaBaseURL, forKey: Keys.ollamaBaseURL) }
+    }
+
+    var ollamaModel: String {
+        didSet { defaults.set(ollamaModel, forKey: Keys.ollamaModel) }
+    }
+
+    /// e.g. "http://localhost:1234/v1" (LM Studio) or "https://api.openai.com/v1".
+    var openAIBaseURL: String {
+        didSet { defaults.set(openAIBaseURL, forKey: Keys.openAIBaseURL) }
+    }
+
+    var openAIModel: String {
+        didSet { defaults.set(openAIModel, forKey: Keys.openAIModel) }
+    }
+
+    var claudeModel: String {
+        didSet { defaults.set(claudeModel, forKey: Keys.claudeModel) }
+    }
+
     // MARK: Init
 
     init(defaults: UserDefaults = .standard) {
@@ -87,6 +129,37 @@ final class Preferences {
             hotKey = .modifier(.rightOption)
         }
         hasCompletedOnboarding = defaults.bool(forKey: Keys.hasCompletedOnboarding)
+        summaryProvider = SummaryProviderKind(rawValue: defaults.string(forKey: Keys.summaryProvider) ?? "") ?? .appleIntelligence
+        summaryTemplateID = defaults.string(forKey: Keys.summaryTemplateID) ?? SummaryTemplate.standard.id
+        summaryLanguage = defaults.string(forKey: Keys.summaryLanguage) ?? SpokenLanguage.autoCode
+        autoSummarize = defaults.object(forKey: Keys.autoSummarize) as? Bool ?? true
+        ollamaBaseURL = defaults.string(forKey: Keys.ollamaBaseURL) ?? "http://localhost:11434"
+        ollamaModel = defaults.string(forKey: Keys.ollamaModel) ?? ""
+        openAIBaseURL = defaults.string(forKey: Keys.openAIBaseURL) ?? ""
+        openAIModel = defaults.string(forKey: Keys.openAIModel) ?? ""
+        claudeModel = defaults.string(forKey: Keys.claudeModel) ?? ClaudeProvider.defaultModel
+    }
+
+    /// The configured summary model, ready to use.
+    func makeSummaryProvider() throws -> SummaryProvider {
+        switch summaryProvider {
+        case .appleIntelligence:
+            return AppleIntelligenceProvider()
+        case .ollama:
+            guard let url = URL(string: ollamaBaseURL), url.scheme != nil else {
+                throw SummaryError("The Ollama address isn't a valid URL.")
+            }
+            return OllamaProvider(baseURL: url, model: ollamaModel)
+        case .openAICompatible:
+            guard let url = URL(string: openAIBaseURL), url.scheme != nil else {
+                throw SummaryError("Enter the endpoint's base URL in Settings › Summaries.")
+            }
+            return OpenAICompatibleProvider(baseURL: url, model: openAIModel,
+                                            apiKey: Keychain.string(for: SummaryProviderKind.openAICompatible.keychainAccount))
+        case .claude:
+            return ClaudeProvider(apiKey: Keychain.string(for: SummaryProviderKind.claude.keychainAccount) ?? "",
+                                  model: claudeModel.isEmpty ? ClaudeProvider.defaultModel : claudeModel)
+        }
     }
 
     /// The model identifier for the active engine.
@@ -108,5 +181,14 @@ final class Preferences {
         static let selectedMicrophoneID = "selectedMicrophoneID"
         static let hotKey = "hotKey"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
+        static let summaryProvider = "summaryProvider"
+        static let summaryTemplateID = "summaryTemplateID"
+        static let summaryLanguage = "summaryLanguage"
+        static let autoSummarize = "autoSummarize"
+        static let ollamaBaseURL = "ollamaBaseURL"
+        static let ollamaModel = "ollamaModel"
+        static let openAIBaseURL = "openAIBaseURL"
+        static let openAIModel = "openAIModel"
+        static let claudeModel = "claudeModel"
     }
 }

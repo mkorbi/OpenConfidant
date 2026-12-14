@@ -15,7 +15,10 @@ struct SettingsView: View {
 
             MicrophoneSettingsView()
                 .tabItem { Label("Microphone", systemImage: "mic") }
+
+            SummarySettingsView()
+                .tabItem { Label("Summaries", systemImage: "text.badge.star") }
         }
-        .frame(width: 520, height: 400)
+        .frame(width: 540, height: 460)
     }
 }

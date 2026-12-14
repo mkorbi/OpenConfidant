@@ -2,6 +2,7 @@ import SwiftUI
 
 enum WindowID {
     static let files = "transcribe-files"
+    static let meetings = "meetings"
 }
 
 @main
@@ -14,6 +15,7 @@ struct OpenConfidantApp: App {
     @State private var models: ModelManager
     @State private var controller: RecordingController
     @State private var queue: TranscriptionQueue
+    @State private var meetings: MeetingPipeline
 
     init() {
         let appState = AppState()
@@ -23,10 +25,13 @@ struct OpenConfidantApp: App {
         _preferences = State(initialValue: preferences)
         _transcription = State(initialValue: transcription)
         _models = State(initialValue: ModelManager())
+        let meetings = MeetingPipeline(store: MeetingStore(), transcription: transcription, preferences: preferences)
+        _meetings = State(initialValue: meetings)
         _controller = State(initialValue: RecordingController(
             appState: appState,
             preferences: preferences,
-            transcription: transcription))
+            transcription: transcription,
+            meetings: meetings))
         let queue = TranscriptionQueue(transcription: transcription, preferences: preferences)
         _queue = State(initialValue: queue)
 
@@ -39,6 +44,12 @@ struct OpenConfidantApp: App {
                 ? "Recovered an unfinished recording — transcribing it (see Transcribe Files)."
                 : "Recovered \(recovered.count) unfinished recordings — transcribing them (see Transcribe Files)."
         }
+        // Meetings interrupted by a quit or crash: finish them now.
+        let interrupted = meetings.store.recoverInterrupted()
+        interrupted.forEach { meetings.transcribe($0) }
+        if !interrupted.isEmpty {
+            appState.statusMessage = "Recovered an interrupted meeting — transcribing it (see Meetings)."
+        }
     }
 
     var body: some Scene {
@@ -48,6 +59,7 @@ struct OpenConfidantApp: App {
                 .environment(preferences)
                 .environment(controller)
                 .environment(transcription)
+                .environment(meetings)
         } label: {
             Image(systemName: appState.menuBarSymbol)
                 .accessibilityLabel("OpenConfidant")
@@ -62,6 +74,15 @@ struct OpenConfidantApp: App {
                 .environment(transcription)
                 .environment(models)
         }
+
+        Window("Meetings", id: WindowID.meetings) {
+            MeetingsView()
+                .environment(appState)
+                .environment(preferences)
+                .environment(controller)
+                .environment(meetings)
+        }
+        .windowResizability(.contentMinSize)
 
         Window("Transcribe Files", id: WindowID.files) {
             FilesView()

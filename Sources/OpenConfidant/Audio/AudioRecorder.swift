@@ -15,6 +15,15 @@ struct RecordingResult {
 /// 16 kHz mono stream Whisper expects, and streams it straight into a WAV file.
 /// Memory stays flat however long the recording runs, and the audio survives a
 /// crash (see ``RecordingStore/recoverLeftoverRecordings()``).
+///
+/// Every recording gets a fresh `AVAudioEngine`. When the input hardware changes
+/// mid-recording — most often a Bluetooth headset switching from its music
+/// profile to its headset (mic) profile, which changes the sample rate and is
+/// heard as a short glitch — Core Audio stops the engine. The recorder notices
+/// (configuration-change notification plus a watchdog), builds a new engine
+/// for the current hardware format, and keeps writing into the same file.
+///
+/// Use from the main thread.
 final class AudioRecorder {
     /// Target sample rate for the transcription engine.
     static let sampleRate: Double = 16_000
@@ -33,15 +42,19 @@ final class AudioRecorder {
         }
     }
 
-    private let engine = AVAudioEngine()
-    private let outputFormat = AVAudioFormat(
+    private static let outputFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32,
         sampleRate: AudioRecorder.sampleRate,
         channels: 1,
         interleaved: false)!
 
-    private var converter: AVAudioConverter?
+    private var engine: AVAudioEngine?
+    private var configObserver: NSObjectProtocol?
+    private var watchdog: Timer?
+    private var requestedDeviceID: AudioDeviceID?
     private var isRunning = false
+    private var isRestarting = false
+    private var failedRestarts = 0
 
     // Disk writes happen on a serial queue, off the realtime audio thread.
     private let writeQueue = DispatchQueue(label: "io.koerbaecher.OpenConfidant.recording-writer")
@@ -51,30 +64,16 @@ final class AudioRecorder {
     /// Peak input level (0...1) delivered on the main queue for meters.
     var onLevel: ((Float) -> Void)?
 
+    /// Called on the main queue when the input was lost and couldn't be
+    /// recovered. Audio captured so far is still in the file; call `stop()`.
+    var onInputLost: ((String) -> Void)?
+
     var running: Bool { isRunning }
 
     /// Start capturing from the given Core Audio device (nil = system default)
     /// into a new WAV file at `fileURL`.
     func start(deviceID: AudioDeviceID?, fileURL: URL) throws {
         if isRunning { stop() }
-
-        // Point AVAudioEngine's input at the chosen hardware device (macOS).
-        if let deviceID, let unit = engine.inputNode.audioUnit {
-            var device = deviceID
-            AudioUnitSetProperty(
-                unit,
-                kAudioOutputUnitProperty_CurrentDevice,
-                kAudioUnitScope_Global,
-                0,
-                &device,
-                UInt32(MemoryLayout<AudioDeviceID>.size))
-        }
-
-        let inputNode = engine.inputNode
-        let hwFormat = inputNode.inputFormat(forBus: 0)
-        guard hwFormat.sampleRate > 0, hwFormat.channelCount > 0 else {
-            throw RecorderError.noInputFormat
-        }
 
         let newWriter: WAVWriter
         do {
@@ -87,33 +86,30 @@ final class AudioRecorder {
             writeError = nil
         }
 
-        converter = AVAudioConverter(from: hwFormat, to: outputFormat)
-        inputNode.installTap(onBus: 0, bufferSize: 4096, format: hwFormat) { [weak self] buffer, _ in
-            self?.process(buffer)
-        }
-
-        engine.prepare()
+        requestedDeviceID = deviceID
         do {
-            try engine.start()
+            try startEngine()
         } catch {
-            inputNode.removeTap(onBus: 0)
             writeQueue.sync {
                 try? writer?.finish()
                 writer = nil
             }
             try? FileManager.default.removeItem(at: fileURL)
-            throw RecorderError.engineStart(error.localizedDescription)
+            throw error
         }
         isRunning = true
+        failedRestarts = 0
+        startWatchdog()
     }
 
     /// Stop capturing, flush and finalize the file, and return it.
     @discardableResult
     func stop() -> RecordingResult? {
         guard isRunning else { return nil }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
         isRunning = false
+        watchdog?.invalidate()
+        watchdog = nil
+        tearDownEngine()
 
         // Serial queue: this runs after every buffer already queued for writing.
         return writeQueue.sync {
@@ -128,14 +124,111 @@ final class AudioRecorder {
         }
     }
 
-    // MARK: Tap processing
+    // MARK: Engine lifecycle
 
-    private func process(_ buffer: AVAudioPCMBuffer) {
-        guard let converter, buffer.frameLength > 0 else { return }
+    private func startEngine() throws {
+        let engine = AVAudioEngine()
+        let inputNode = engine.inputNode
 
-        let ratio = outputFormat.sampleRate / buffer.format.sampleRate
+        // Point the engine's input at the chosen hardware device (macOS). If the
+        // device is gone (headset switched off), fall back to the system default.
+        if let deviceID = requestedDeviceID, let unit = inputNode.audioUnit {
+            var device = deviceID
+            let status = AudioUnitSetProperty(
+                unit,
+                kAudioOutputUnitProperty_CurrentDevice,
+                kAudioUnitScope_Global,
+                0,
+                &device,
+                UInt32(MemoryLayout<AudioDeviceID>.size))
+            if status != noErr { requestedDeviceID = nil }
+        }
+
+        // Read the format only after the device is set, from this fresh engine,
+        // so it matches what the hardware delivers right now.
+        let format = inputNode.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            throw RecorderError.noInputFormat
+        }
+
+        // Each tap owns its converter, so buffers from an old hardware format
+        // never meet a converter built for a new one.
+        var converter = AVAudioConverter(from: format, to: Self.outputFormat)
+        inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+            if converter?.inputFormat != buffer.format {
+                converter = AVAudioConverter(from: buffer.format, to: Self.outputFormat)
+            }
+            guard let converter else { return }
+            self?.process(buffer, with: converter)
+        }
+
+        configObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in
+            self?.restartAfterHardwareChange()
+        }
+
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch {
+            self.engine = engine
+            tearDownEngine()
+            throw RecorderError.engineStart(error.localizedDescription)
+        }
+        self.engine = engine
+    }
+
+    private func tearDownEngine() {
+        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
+        configObserver = nil
+        guard let engine else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        self.engine = nil
+    }
+
+    /// The hardware changed under us (sample rate, Bluetooth profile, device
+    /// unplugged): rebuild the engine and keep recording into the same file.
+    private func restartAfterHardwareChange() {
+        guard isRunning, !isRestarting else { return }
+        isRestarting = true
+        tearDownEngine()
+        do {
+            try startEngine()
+            isRestarting = false
+            failedRestarts = 0
+        } catch {
+            isRestarting = false
+            failedRestarts += 1
+            // A Bluetooth profile switch can take a moment to settle; the
+            // watchdog retries. Give up after ~5 seconds of trying.
+            if failedRestarts >= 10 {
+                onInputLost?("The microphone stopped delivering audio (\(error.localizedDescription)).")
+            }
+        }
+    }
+
+    /// Catches an engine that stopped without telling us, and retries restarts
+    /// that failed while the hardware was still switching.
+    private func startWatchdog() {
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self, self.isRunning, !self.isRestarting else { return }
+            if self.engine?.isRunning != true {
+                self.restartAfterHardwareChange()
+            }
+        }
+    }
+
+    // MARK: Tap processing (realtime audio thread)
+
+    private func process(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter) {
+        guard buffer.frameLength > 0 else { return }
+
+        let ratio = Self.outputFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1024
-        guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return }
+        guard let output = AVAudioPCMBuffer(pcmFormat: Self.outputFormat, frameCapacity: capacity) else { return }
 
         var fed = false
         var conversionError: NSError?

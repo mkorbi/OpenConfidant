@@ -10,9 +10,9 @@ protocol TranscriptionEngine: AnyObject {
     /// (downloads weights). `progress` reports 0...1 where the library supports it.
     func load(model: String, progress: (@Sendable (Double) -> Void)?) async throws
 
-    /// Transcribe an audio file. `language` is an ISO 639-1 code, or nil to
-    /// auto-detect. `progress` reports 0...1 as the work advances.
-    func transcribe(fileURL: URL, language: String?, progress: (@Sendable (Double) -> Void)?) async throws -> String
+    /// Transcribe an audio file into timestamped segments. `language` is an
+    /// ISO 639-1 code, or nil to auto-detect. `progress` reports 0...1.
+    func transcribe(fileURL: URL, language: String?, progress: (@Sendable (Double) -> Void)?) async throws -> Transcript
 }
 
 enum TranscriptionError: LocalizedError {

@@ -17,6 +17,10 @@ struct MenuBarView: View {
 
             recordButton
 
+            if !appState.isRecording {
+                meetingButton
+            }
+
             if appState.isRecording {
                 LevelMeter(level: appState.inputLevel, active: true)
             } else if appState.recordingState == .transcribing {
@@ -29,6 +33,15 @@ struct MenuBarView: View {
             }
 
             Divider()
+
+            Button {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: WindowID.meetings)
+            } label: {
+                Label("Meetings…", systemImage: "person.2")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.borderless)
 
             Button {
                 NSApp.activate(ignoringOtherApps: true)
@@ -88,14 +101,26 @@ struct MenuBarView: View {
 
     private var recordButton: some View {
         Button(action: controller.toggle) {
-            Label(appState.isRecording ? "Stop" : "Start Recording",
+            Label(appState.isRecording ? (appState.recordingIsMeeting ? "Stop Meeting" : "Stop") : "Start Recording",
                   systemImage: appState.isRecording ? "stop.circle.fill" : "mic.circle.fill")
                 .frame(maxWidth: .infinity)
         }
         .controlSize(.large)
         .buttonStyle(.borderedProminent)
         .tint(appState.isRecording ? .red : .accentColor)
-        .disabled(appState.recordingState == .transcribing)
+    }
+
+    private var meetingButton: some View {
+        Button {
+            controller.startMeeting()
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: WindowID.meetings)
+        } label: {
+            Label("Start Meeting", systemImage: "person.2.wave.2")
+                .frame(maxWidth: .infinity)
+        }
+        .controlSize(.large)
+        .help("Record a meeting: transcribed and summarised, never pasted")
     }
 
     @ViewBuilder
