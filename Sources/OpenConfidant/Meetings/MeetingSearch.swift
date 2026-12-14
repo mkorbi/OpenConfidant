@@ -13,7 +13,17 @@ struct MeetingSearch {
     /// What's searched for one meeting.
     struct Document {
         var summary: String
-        var segments: [TranscriptSegment]
+        var transcript: Transcript
+        var segments: [TranscriptSegment] { transcript.segments }
+
+        init(summary: String, transcript: Transcript) {
+            self.summary = summary
+            self.transcript = transcript
+        }
+
+        init(summary: String, segments: [TranscriptSegment]) {
+            self.init(summary: summary, transcript: Transcript(segments: segments))
+        }
     }
 
     static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
@@ -27,7 +37,8 @@ struct MeetingSearch {
         guard !words.isEmpty else { return meetings.map { Hit(meeting: $0, snippet: nil) } }
         return meetings.compactMap { meeting in
             let doc = document(meeting)
-            let haystacks = [meeting.title, doc.summary] + (meeting.attendees ?? []) + doc.segments.map(\.text)
+            let haystacks = [meeting.title, doc.summary] + (meeting.attendees ?? [])
+                + Array((doc.transcript.speakerNames ?? [:]).values) + doc.segments.map(\.text)
             let allFound = words.allSatisfy { word in
                 haystacks.contains { $0.range(of: word, options: options) != nil }
             }
@@ -43,7 +54,7 @@ struct MeetingSearch {
         if words.allSatisfy({ title.range(of: $0, options: options) != nil }) { return nil }
         for word in words {
             if let segment = doc.segments.first(where: { $0.text.range(of: word, options: options) != nil }) {
-                let speaker = segment.speaker.map { $0.label + ": " } ?? ""
+                let speaker = doc.transcript.label(for: segment).map { $0 + ": " } ?? ""
                 return "[\(Transcript.timestamp(segment.start))] \(speaker)" + excerpt(segment.text, around: word)
             }
         }

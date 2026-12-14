@@ -47,6 +47,8 @@ targets:
     dependencies:
       - package: ArgmaxOSS
         product: WhisperKit
+      - package: ArgmaxOSS
+        product: SpeakerKit
       # Read-only CLI + MCP server, shipped inside the app bundle (Contents/MacOS).
       - target: openconfidant-cli
         embed: true

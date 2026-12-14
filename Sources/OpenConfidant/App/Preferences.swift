@@ -89,6 +89,11 @@ final class Preferences {
         didSet { defaults.set(offerToRecordCalls, forKey: Keys.offerToRecordCalls) }
     }
 
+    /// Tell the voices in a meeting apart (Speaker 1, 2, …) after transcribing.
+    var identifySpeakers: Bool {
+        didSet { defaults.set(identifySpeakers, forKey: Keys.identifySpeakers) }
+    }
+
     /// Take a meeting's title and attendees from the current calendar event.
     var useCalendarForMeetings: Bool {
         didSet { defaults.set(useCalendarForMeetings, forKey: Keys.useCalendarForMeetings) }
@@ -168,6 +173,7 @@ final class Preferences {
         deleteMeetingAudioAfterDays = defaults.integer(forKey: Keys.deleteMeetingAudioAfterDays)
         offerToRecordCalls = defaults.object(forKey: Keys.offerToRecordCalls) as? Bool ?? true
         useCalendarForMeetings = defaults.bool(forKey: Keys.useCalendarForMeetings)
+        identifySpeakers = defaults.object(forKey: Keys.identifySpeakers) as? Bool ?? true
         summaryProvider = SummaryProviderKind(rawValue: defaults.string(forKey: Keys.summaryProvider) ?? "") ?? .appleIntelligence
         summaryTemplateID = defaults.string(forKey: Keys.summaryTemplateID) ?? SummaryTemplate.standard.id
         summaryLanguage = defaults.string(forKey: Keys.summaryLanguage) ?? SpokenLanguage.autoCode
@@ -227,6 +233,7 @@ final class Preferences {
         static let deleteMeetingAudioAfterDays = "deleteMeetingAudioAfterDays"
         static let offerToRecordCalls = "offerToRecordCalls"
         static let useCalendarForMeetings = "useCalendarForMeetings"
+        static let identifySpeakers = "identifySpeakers"
         static let summaryTemplateID = "summaryTemplateID"
         static let summaryLanguage = "summaryLanguage"
         static let autoSummarize = "autoSummarize"

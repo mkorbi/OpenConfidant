@@ -61,7 +61,7 @@ struct Library {
 
     func search(_ query: String) -> [MeetingSearch.Hit] {
         MeetingSearch.search(query, in: meetings) {
-            .init(summary: summary($0) ?? "", segments: transcript($0)?.segments ?? [])
+            .init(summary: summary($0) ?? "", transcript: transcript($0) ?? .empty)
         }
     }
 
@@ -129,7 +129,7 @@ func runMCPServer() {
         ],
         [
             "name": "get_meeting",
-            "description": "Get one meeting's summary as Markdown (decisions, action items, …), optionally with its timestamped transcript. In transcripts, \"Me\" is the user and \"Others\" the other people on the call.",
+            "description": "Get one meeting's summary as Markdown (decisions, action items, …), optionally with its timestamped transcript. In transcripts, \"Me\" is the user, \"Others\" the other people on the call, and \"Speaker 2\" or a name an individual voice.",
             "inputSchema": ["type": "object", "properties": [
                 "meeting": ["type": "string", "description": "A number from list_meetings, \"latest\", or a meeting ID (or its first 8 characters)."],
                 "include_transcript": ["type": "boolean", "description": "Also return the full transcript (default false)."],

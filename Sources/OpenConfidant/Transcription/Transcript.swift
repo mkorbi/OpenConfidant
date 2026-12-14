@@ -22,8 +22,12 @@ struct TranscriptSegment: Codable, Hashable, Identifiable {
     var text: String
     /// Set for meetings that recorded both sides of a call.
     var speaker: Speaker?
+    /// Which voice this is (0, 1, …, in order of first speaking), when
+    /// speakers were told apart. Within the Others track for two-sided
+    /// calls, within the whole recording for in-person meetings.
+    var speakerID: Int?
 
-    var id: String { "\(speaker?.rawValue ?? "")\(start)-\(end)" }
+    var id: String { "\(speaker?.rawValue ?? "")\(speakerID.map(String.init) ?? "")\(start)-\(end)" }
 }
 
 /// A transcription result: timestamped segments plus the plain text.
@@ -31,6 +35,8 @@ struct Transcript: Codable, Hashable {
     var segments: [TranscriptSegment]
     /// The language the engine detected (ISO 639-1), if it reported one.
     var language: String?
+    /// Names the user gave speakers, by `speakerKey` ("me", "s0", "s1", …).
+    var speakerNames: [String: String]?
 
     init(segments: [TranscriptSegment], language: String? = nil) {
         self.segments = segments
@@ -46,14 +52,54 @@ struct Transcript: Codable, Hashable {
 
     var isEmpty: Bool { segments.isEmpty }
 
-    /// Whether segments carry Me/Others labels.
-    var hasSpeakers: Bool { segments.contains { $0.speaker != nil } }
+    /// Whether segments carry speaker labels.
+    var hasSpeakers: Bool { segments.contains { speakerKey($0) != nil } }
+
+    // MARK: Speakers
+
+    /// Stable key for a segment's speaker: "me", "others", or "s<N>" for a
+    /// voice told apart by speaker recognition.
+    func speakerKey(_ segment: TranscriptSegment) -> String? {
+        if let id = segment.speakerID { return "s\(id)" }
+        return segment.speaker?.rawValue
+    }
+
+    /// Speaker keys in order of first appearance.
+    var speakerKeys: [String] {
+        var seen = Set<String>()
+        return segments.compactMap { speakerKey($0) }.filter { seen.insert($0).inserted }
+    }
+
+    /// The label shown for a speaker: the user's name for them, else "Me",
+    /// "Others" or "Speaker N".
+    func label(forKey key: String) -> String {
+        if let name = speakerNames?[key], !name.isEmpty { return name }
+        switch key {
+        case "me": return Speaker.me.label
+        case "others": return Speaker.others.label
+        default:
+            let number = Int(key.dropFirst()).map { $0 + 1 } ?? 0
+            // A two-sided call with one other person: just "Others".
+            let voices = Set(segments.compactMap(\.speakerID))
+            if voices.count == 1, segments.contains(where: { $0.speakerID != nil && $0.speaker == .others }) {
+                return Speaker.others.label
+            }
+            return "Speaker \(number)"
+        }
+    }
+
+    func label(for segment: TranscriptSegment) -> String? {
+        guard let key = speakerKey(segment) else { return nil }
+        // In-person meeting with a single voice: no label needed.
+        if segment.speaker == nil, Set(segments.compactMap(\.speakerID)).count < 2, speakerNames?[key] == nil { return nil }
+        return label(forKey: key)
+    }
 
     /// One line per segment, prefixed with its timestamp — the form sent to
     /// summary models, so they can cite when things were said.
     var timestampedText: String {
         segments
-            .map { "[\(Self.timestamp($0.start))] " + ($0.speaker.map { "\($0.label): " } ?? "") + $0.text }
+            .map { "[\(Self.timestamp($0.start))] " + (label(for: $0).map { "\($0): " } ?? "") + $0.text }
             .joined(separator: "\n")
     }
 

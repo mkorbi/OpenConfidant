@@ -88,8 +88,8 @@ enum MeetingExporter {
             for segment in transcript.segments {
                 let line = NSMutableAttributedString()
                 line.append(inline(Transcript.timestamp(segment.start) + "  ", size: 10, color: .secondaryLabelColor, monospaced: true))
-                if let speaker = segment.speaker {
-                    line.append(inline(speaker.label + ": ", size: 10, weight: .semibold))
+                if let speaker = transcript.label(for: segment) {
+                    line.append(inline(speaker + ": ", size: 10, weight: .semibold))
                 }
                 line.append(NSAttributedString(string: segment.text, attributes: [.font: NSFont.systemFont(ofSize: 10), .foregroundColor: NSColor.textColor]))
                 add(line, spacingAfter: 2, hanging: 48)

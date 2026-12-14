@@ -28,7 +28,7 @@ struct SummaryService {
         progress: @escaping (String) -> Void
     ) async throws -> MeetingSummary {
         let full = transcript.timestampedText
-        var system = systemPrompt(labelledSpeakers: transcript.hasSpeakers)
+        var system = systemPrompt(for: transcript)
         if !attendees.isEmpty {
             system += "\n\nPeople invited to the meeting (from the calendar): \(attendees.joined(separator: ", ")). Use these spellings when the transcript mentions them. Not everyone invited necessarily attended or spoke."
         }
@@ -130,10 +130,18 @@ struct SummaryService {
         return "Write in \(name), whatever language the meeting was held in."
     }
 
-    private func systemPrompt(labelledSpeakers: Bool) -> String {
-        let speakers = labelledSpeakers
-            ? "Lines are labelled \"Me\" (the person who recorded the meeting) or \"Others\" (everyone else on the call, not told apart). Only attribute statements or tasks to a specific other person when the transcript makes it clear (for example, someone is named or addressed)."
-            : "Speakers are not labelled, so only attribute statements or tasks to a person when the transcript makes it clear (for example, someone is named or addressed)."
+    private func systemPrompt(for transcript: Transcript) -> String {
+        let speakers: String
+        if transcript.segments.contains(where: { $0.speakerID != nil }) || transcript.speakerNames?.isEmpty == false {
+            let recorder = transcript.segments.contains { $0.speaker == .me }
+                ? " \"\(transcript.label(forKey: "me"))\" is the person who recorded the meeting."
+                : ""
+            speakers = "Lines start with the speaker's name or label.\(recorder) Labels like \"Speaker 2\" are different voices told apart automatically, which can occasionally be wrong; refer to an unnamed speaker by their label, and use a real name only when the transcript makes it clear."
+        } else if transcript.hasSpeakers {
+            speakers = "Lines are labelled \"Me\" (the person who recorded the meeting) or \"Others\" (everyone else on the call, not told apart). Only attribute statements or tasks to a specific other person when the transcript makes it clear (for example, someone is named or addressed)."
+        } else {
+            speakers = "Speakers are not labelled, so only attribute statements or tasks to a person when the transcript makes it clear (for example, someone is named or addressed)."
+        }
         return """
         You are an expert meeting note-taker. You turn meeting transcripts into accurate, well-organised notes in Markdown.
 

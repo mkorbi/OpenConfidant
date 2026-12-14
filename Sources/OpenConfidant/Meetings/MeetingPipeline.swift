@@ -8,10 +8,12 @@ import Observation
 final class MeetingPipeline {
     enum Activity: Equatable {
         case transcribing(progress: Double?)
+        case identifyingSpeakers
         case summarizing(step: String)
     }
 
     let store: MeetingStore
+    private let speakers = SpeakerIdentifier()
     private let transcription: TranscriptionService
     private let preferences: Preferences
     private let keepAwake = KeepAwake(reason: "Transcribing and summarising a meeting")
@@ -20,6 +22,7 @@ final class MeetingPipeline {
     private(set) var activity: [UUID: Activity] = [:]
     /// The last summary error, by meeting (cleared on the next attempt).
     private(set) var summaryErrors: [UUID: String] = [:]
+    private(set) var speakerErrors: [UUID: String] = [:]
     private var tasks: [UUID: Task<Void, Never>] = [:]
 
     init(store: MeetingStore, transcription: TranscriptionService, preferences: Preferences) {
@@ -103,7 +106,13 @@ final class MeetingPipeline {
                 finish(id)
             }
             do {
-                let transcript = try await produce()
+                var transcript = try await produce()
+                // Keep names given earlier (e.g. when re-transcribing).
+                transcript.speakerNames = store.transcript(for: id)?.speakerNames
+                if preferences.identifySpeakers, !transcript.isEmpty {
+                    try store.saveTranscript(transcript, for: id) // usable even if this step fails
+                    transcript = await withSpeakers(transcript, id)
+                }
                 try store.saveTranscript(transcript, for: id)
                 store.update(id) { $0.status = .transcribed }
                 if summarize, !transcript.isEmpty {
@@ -121,6 +130,53 @@ final class MeetingPipeline {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: Speakers
+
+    /// Tell the voices apart in an already transcribed meeting.
+    func identifySpeakers(_ id: UUID) {
+        guard activity[id] == nil, let transcript = store.transcript(for: id) else { return }
+        keepAwake.begin()
+        tasks[id] = Task {
+            defer { finish(id) }
+            let updated = await withSpeakers(transcript, id)
+            try? store.saveTranscript(updated, for: id)
+        }
+    }
+
+    /// Errors (e.g. the model can't be downloaded) leave the transcript as it
+    /// was; the reason is shown with the transcript.
+    private func withSpeakers(_ transcript: Transcript, _ id: UUID) async -> Transcript {
+        activity[id] = .identifyingSpeakers
+        speakerErrors[id] = nil
+        let systemURL = store.meeting(id: id)?.hasSystemAudio == true ? store.systemAudioURL(for: id) : nil
+        do {
+            return try await speakers.identify(transcript, audio: store.audioURL(for: id), systemAudio: systemURL)
+        } catch {
+            if !(error is CancellationError) {
+                speakerErrors[id] = "Couldn't tell the speakers apart: \(error.localizedDescription)"
+            }
+            return transcript
+        }
+    }
+
+    /// Name a speaker ("Speaker 2" → "Anna"). The summary's mentions of the
+    /// old "Speaker N" label are updated too.
+    func renameSpeaker(_ id: UUID, key: String, to name: String) {
+        guard var transcript = store.transcript(for: id) else { return }
+        let oldLabel = transcript.label(forKey: key)
+        let newName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var names = transcript.speakerNames ?? [:]
+        names[key] = newName.isEmpty ? nil : newName
+        transcript.speakerNames = names.isEmpty ? nil : names
+        try? store.saveTranscript(transcript, for: id)
+        let newLabel = transcript.label(forKey: key)
+        if oldLabel != newLabel, oldLabel.hasPrefix("Speaker "), let summary = store.summary(for: id) {
+            let pattern = "(?<![\\p{L}\\p{N}])" + NSRegularExpression.escapedPattern(for: oldLabel) + "(?![\\p{L}\\p{N}])"
+            let updated = summary.replacingOccurrences(of: pattern, with: newLabel, options: .regularExpression)
+            if updated != summary { try? store.saveSummary(updated, for: id) }
         }
     }
 

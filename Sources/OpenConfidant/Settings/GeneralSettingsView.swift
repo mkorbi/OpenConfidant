@@ -41,6 +41,8 @@ struct GeneralSettingsView: View {
 
             Section {
                 Toggle("Also record the other side of calls (system audio)", isOn: $prefs.captureSystemAudio)
+                Toggle("Tell speakers apart (Speaker 1, 2, …)", isOn: $prefs.identifySpeakers)
+                    .help("After transcribing, recognises the different voices on the other side of a call — or in the room — so you can name them. Runs on this Mac; downloads a small model the first time.")
                 Toggle("Offer to record when a call starts", isOn: $prefs.offerToRecordCalls)
                     .help("When Zoom, Teams, Webex, Slack, FaceTime or a browser starts using the microphone, a small prompt offers to record — and to stop when the call ends.")
                 Toggle("Name meetings after the current calendar event", isOn: $prefs.useCalendarForMeetings)

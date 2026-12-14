@@ -248,12 +248,19 @@ private struct MeetingDetailView: View {
                         .padding(.top, 16)
                 }
                 if let live = pipeline.liveTranscripts[meeting.id], !live.isEmpty {
-                    segmentList(live.segments, live: true)
+                    segmentList(live, live: true)
                 } else {
                     placeholder("Recording…", systemImage: "record.circle",
                                 detail: "The transcript appears here as the meeting goes on, about every 20 seconds of speech.")
                 }
             }
+        case (_, .identifyingSpeakers?):
+            VStack(spacing: 12) {
+                ProgressView()
+                Text("Telling speakers apart…").foregroundStyle(.secondary)
+                Text("The first time, the speaker model is downloaded.").font(.caption).foregroundStyle(.tertiary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         case (_, .transcribing(let progress)?):
             VStack(spacing: 12) {
                 if let progress, progress > 0 { ProgressView(value: progress).frame(width: 240) } else { ProgressView() }
@@ -356,25 +363,69 @@ private struct MeetingDetailView: View {
     // MARK: Transcript
 
     private var transcriptPane: some View {
-        segmentList(transcript?.segments ?? [], live: false)
-            .overlay(alignment: .topTrailing) {
-                if let transcript, !transcript.isEmpty {
-                    HStack {
-                        Button("Re-transcribe") { pipeline.transcribe(meeting.id, summarize: false) }
-                            .disabled(meeting.audioDeletedAt != nil)
-                            .help("Transcribe the whole recording again with the model chosen in Settings › Model — e.g. a larger one for better accuracy. The summary is kept.")
-                        Button { copy(transcript.timestampedText) } label: { Image(systemName: "doc.on.doc") }
-                            .help("Copy transcript")
+        VStack(spacing: 0) {
+            if let transcript, !transcript.isEmpty {
+                HStack(spacing: 8) {
+                    speakerChips(transcript)
+                    Spacer()
+                    if !transcript.segments.contains(where: { $0.speakerID != nil }), meeting.audioDeletedAt == nil {
+                        Button("Tell Speakers Apart") { pipeline.identifySpeakers(meeting.id) }
+                            .help("Recognise the different voices so you can name them. Runs on this Mac.")
                     }
-                    .buttonStyle(.bordered)
-                    .padding(12)
+                    Button("Re-transcribe") { pipeline.transcribe(meeting.id, summarize: false) }
+                        .disabled(meeting.audioDeletedAt != nil)
+                        .help("Transcribe the whole recording again with the model chosen in Settings › Model — e.g. a larger one for better accuracy. The summary and speaker names are kept.")
+                    Button { copy(transcript.timestampedText) } label: { Image(systemName: "doc.on.doc") }
+                        .help("Copy transcript")
+                }
+                .buttonStyle(.bordered)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                if let error = pipeline.speakerErrors[meeting.id] {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Divider()
+            }
+            segmentList(transcript ?? .empty, live: false)
+        }
+    }
+
+    /// One button per speaker: click to give them a name.
+    @ViewBuilder
+    private func speakerChips(_ transcript: Transcript) -> some View {
+        let keys = transcript.speakerKeys
+        if !keys.isEmpty, transcript.hasSpeakers {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(keys, id: \.self) { key in
+                        SpeakerChip(label: transcript.label(forKey: key), color: Self.color(forSpeakerKey: key)) { name in
+                            pipeline.renameSpeaker(meeting.id, key: key, to: name)
+                            loadFiles()
+                        }
+                    }
                 }
             }
+            .help("Click a speaker to name them. Names appear in the transcript, summary, exports and answers.")
+        }
+    }
+
+    static func color(forSpeakerKey key: String) -> Color {
+        let palette: [Color] = [.purple, .orange, .teal, .pink, .brown, .indigo, .green, .red]
+        switch key {
+        case "me": return .accentColor
+        case "others": return .purple
+        default: return palette[(Int(key.dropFirst()) ?? 0) % palette.count]
+        }
     }
 
     /// Timestamped transcript lines. While `live`, it follows the newest line.
-    private func segmentList(_ segments: [TranscriptSegment], live: Bool) -> some View {
-        ScrollViewReader { proxy in
+    private func segmentList(_ transcript: Transcript, live: Bool) -> some View {
+        let segments = transcript.segments
+        return ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
                 if live {
@@ -395,11 +446,14 @@ private struct MeetingDetailView: View {
                                 .monospacedDigit()
                                 .help("Play from here")
                         }
-                        if let speaker = segment.speaker {
-                            Text(speaker.label)
+                        if let label = transcript.label(for: segment), let key = transcript.speakerKey(segment) {
+                            Text(label)
                                 .font(.caption.bold())
-                                .foregroundStyle(speaker == .me ? Color.accentColor : Color.purple)
-                                .frame(width: 48, alignment: .leading)
+                                .foregroundStyle(Self.color(forSpeakerKey: key))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .frame(width: 84, alignment: .leading)
+                                .help(label)
                         }
                         Text(segment.text)
                             .textSelection(.enabled)
@@ -469,5 +523,48 @@ private struct MeetingDetailView: View {
             alert.messageText = "Couldn't export the meeting"
             alert.runModal()
         }
+    }
+}
+
+/// A speaker's name; click to rename.
+private struct SpeakerChip: View {
+    let label: String
+    let color: Color
+    let rename: (String) -> Void
+
+    @State private var editing = false
+    @State private var name = ""
+
+    var body: some View {
+        Button {
+            name = label.hasPrefix("Speaker ") || label == "Others" ? "" : label
+            editing = true
+        } label: {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(label).lineLimit(1)
+                Image(systemName: "pencil").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .popover(isPresented: $editing, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Name for \(label)").font(.headline)
+                TextField("Name", text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+                    .onSubmit(save)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { editing = false }
+                    Button("Save", action: save).keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(14)
+        }
+    }
+
+    private func save() {
+        rename(name)
+        editing = false
     }
 }

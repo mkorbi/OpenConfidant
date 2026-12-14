@@ -124,7 +124,7 @@ final class MeetingStore {
             if let cached = searchCache[meeting.id] { return cached }
             let doc = MeetingSearch.Document(
                 summary: summary(for: meeting.id) ?? "",
-                segments: transcript(for: meeting.id)?.segments ?? [])
+                transcript: transcript(for: meeting.id) ?? .empty)
             searchCache[meeting.id] = doc
             return doc
         }
