@@ -1,6 +1,6 @@
 # Meeting notes for OpenConfidant: feature plan
 
-**Status (Dec 2026):** done: Phase 1 (system audio, Me/Others, echo removal, meeting library, consent reminder) Phase 2 (live transcript, re-transcribe) and Phase 3 (summaries, templates, 4 providers). Next: Phase 4 · **Reference:** [Meetily](https://github.com/Zackriya-Solutions/meetily) (MIT, Tauri/Rust + Next.js, about 33k stars)
+**Status (Dec 2026):** done: Phase 1 (system audio, Me/Others, echo removal, meeting library, consent reminder) Phase 2 (live transcript, re-transcribe), Phase 3 (summaries, templates, 4 providers) and Phase 4 except named speakers (search, PDF/RTF export, Reminders, audio retention). Open: named speakers (needs a diarization component), Phase 5 · **Reference:** [Meetily](https://github.com/Zackriya-Solutions/meetily) (MIT, Tauri/Rust + Next.js, about 33k stars)
 
 ## Goal
 

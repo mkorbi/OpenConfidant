@@ -50,6 +50,13 @@ struct OpenConfidantApp: App {
         if !interrupted.isEmpty {
             appState.statusMessage = "Recovered an interrupted meeting — transcribing it (see Meetings)."
         }
+        // Old meeting recordings: delete them per Settings › General › Meetings,
+        // at launch and hourly while the app runs.
+        let store = meetings.store, prefs = preferences
+        store.deleteAudio(olderThanDays: prefs.deleteMeetingAudioAfterDays)
+        Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in
+            MainActor.assumeIsolated { _ = store.deleteAudio(olderThanDays: prefs.deleteMeetingAudioAfterDays) }
+        }
     }
 
     var body: some Scene {

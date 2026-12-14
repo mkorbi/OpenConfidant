@@ -84,6 +84,12 @@ final class Preferences {
         didSet { defaults.set(captureSystemAudio, forKey: Keys.captureSystemAudio) }
     }
 
+    /// Delete meeting recordings (not transcripts or summaries) this many
+    /// days after the meeting; 0 keeps them forever.
+    var deleteMeetingAudioAfterDays: Int {
+        didSet { defaults.set(deleteMeetingAudioAfterDays, forKey: Keys.deleteMeetingAudioAfterDays) }
+    }
+
     // MARK: Meeting summaries
 
     var summaryProvider: SummaryProviderKind {
@@ -149,6 +155,7 @@ final class Preferences {
         hasAcknowledgedRecordingConsent = defaults.bool(forKey: Keys.hasAcknowledgedRecordingConsent)
         remindConsentAtMeetingStart = defaults.object(forKey: Keys.remindConsentAtMeetingStart) as? Bool ?? true
         captureSystemAudio = defaults.object(forKey: Keys.captureSystemAudio) as? Bool ?? true
+        deleteMeetingAudioAfterDays = defaults.integer(forKey: Keys.deleteMeetingAudioAfterDays)
         summaryProvider = SummaryProviderKind(rawValue: defaults.string(forKey: Keys.summaryProvider) ?? "") ?? .appleIntelligence
         summaryTemplateID = defaults.string(forKey: Keys.summaryTemplateID) ?? SummaryTemplate.standard.id
         summaryLanguage = defaults.string(forKey: Keys.summaryLanguage) ?? SpokenLanguage.autoCode
@@ -205,6 +212,7 @@ final class Preferences {
         static let hasAcknowledgedRecordingConsent = "hasAcknowledgedRecordingConsent"
         static let remindConsentAtMeetingStart = "remindConsentAtMeetingStart"
         static let captureSystemAudio = "captureSystemAudio"
+        static let deleteMeetingAudioAfterDays = "deleteMeetingAudioAfterDays"
         static let summaryTemplateID = "summaryTemplateID"
         static let summaryLanguage = "summaryLanguage"
         static let autoSummarize = "autoSummarize"

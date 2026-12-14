@@ -7,6 +7,8 @@ import Observation
 @Observable
 final class MeetingStore {
     private(set) var meetings: [Meeting] = []
+    /// Search text per meeting, loaded from disk on first search.
+    @ObservationIgnored private var searchCache: [UUID: MeetingSearch.Document] = [:]
 
     static var directory: URL {
         let url = RecordingStore.baseDirectory.appendingPathComponent("Meetings", isDirectory: true)
@@ -65,6 +67,7 @@ final class MeetingStore {
     func delete(_ id: UUID) {
         NSWorkspace.shared.recycle([folder(for: id)]) { _, _ in }
         meetings.removeAll { $0.id == id }
+        searchCache[id] = nil
     }
 
     func reveal(_ id: UUID) {
@@ -82,6 +85,7 @@ final class MeetingStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted]
         try encoder.encode(transcript).write(to: transcriptURL(for: id), options: .atomic)
+        searchCache[id] = nil
     }
 
     func summary(for id: UUID) -> String? {
@@ -90,6 +94,40 @@ final class MeetingStore {
 
     func saveSummary(_ markdown: String, for id: UUID) throws {
         try markdown.write(to: summaryURL(for: id), atomically: true, encoding: .utf8)
+        searchCache[id] = nil
+    }
+
+    // MARK: Audio retention
+
+    /// Delete the recordings of transcribed meetings that started more than
+    /// `days` days ago. Transcripts and summaries are kept. Returns the
+    /// number of meetings whose audio was deleted.
+    @discardableResult
+    func deleteAudio(olderThanDays days: Int, now: Date = Date()) -> Int {
+        guard days > 0 else { return 0 }
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        var count = 0
+        for meeting in meetings where meeting.status == .transcribed && meeting.audioDeletedAt == nil && meeting.startedAt < cutoff {
+            for url in [audioURL(for: meeting.id), systemAudioURL(for: meeting.id)] {
+                try? FileManager.default.removeItem(at: url)
+            }
+            update(meeting.id) { $0.audioDeletedAt = now }
+            count += 1
+        }
+        return count
+    }
+
+    // MARK: Search
+
+    func search(_ query: String) -> [MeetingSearch.Hit] {
+        MeetingSearch.search(query, in: meetings) { meeting in
+            if let cached = searchCache[meeting.id] { return cached }
+            let doc = MeetingSearch.Document(
+                summary: summary(for: meeting.id) ?? "",
+                segments: transcript(for: meeting.id)?.segments ?? [])
+            searchCache[meeting.id] = doc
+            return doc
+        }
     }
 
     // MARK: Loading

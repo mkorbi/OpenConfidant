@@ -8,14 +8,16 @@ struct MeetingsView: View {
     @Environment(RecordingController.self) private var controller
     @Environment(AppState.self) private var appState
     @State private var selection: UUID?
+    @State private var query = ""
 
     private var store: MeetingStore { pipeline.store }
 
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                ForEach(store.meetings) { meeting in
-                    MeetingRow(meeting: meeting, activity: pipeline.activity[meeting.id])
+                ForEach(store.search(query), id: \.meeting.id) { hit in
+                    let meeting = hit.meeting
+                    MeetingRow(meeting: meeting, activity: pipeline.activity[meeting.id], snippet: hit.snippet)
                         .tag(meeting.id)
                         .contextMenu {
                             Button("Show in Finder") { store.reveal(meeting.id) }
@@ -26,8 +28,11 @@ struct MeetingsView: View {
                 }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+            .searchable(text: $query, placement: .sidebar, prompt: "Search meetings")
             .overlay {
-                if store.meetings.isEmpty {
+                if !query.isEmpty, store.search(query).isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else if store.meetings.isEmpty {
                     ContentUnavailableView(
                         "No meetings yet",
                         systemImage: "person.2.wave.2",
@@ -74,10 +79,17 @@ struct MeetingsView: View {
 private struct MeetingRow: View {
     let meeting: Meeting
     let activity: MeetingPipeline.Activity?
+    var snippet: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(meeting.title).lineLimit(1)
+            if let snippet {
+                Text(snippet)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
             HStack(spacing: 6) {
                 Text(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))
                 if meeting.duration > 0 { Text("· " + Transcript.timestamp(meeting.duration)) }
@@ -120,6 +132,7 @@ private struct MeetingDetailView: View {
     @State private var transcript: Transcript?
     @State private var summary: String?
     @State private var templateID = SummaryTemplate.standard.id
+    @State private var showingReminders = false
 
     private var store: MeetingStore { pipeline.store }
     private var activity: MeetingPipeline.Activity? { pipeline.activity[meeting.id] }
@@ -165,7 +178,10 @@ private struct MeetingDetailView: View {
                     Label(Transcript.timestamp(meeting.duration), systemImage: "clock")
                 }
                 Spacer()
-                if meeting.hasSystemAudio == true {
+                if meeting.audioDeletedAt != nil {
+                    Label("Audio deleted", systemImage: "waveform.slash")
+                        .help("The recording was deleted to save space (Settings › General › Meetings). Transcript and summary are kept.")
+                } else if meeting.hasSystemAudio == true {
                     Label("Both sides", systemImage: "person.2")
                         .help("Your microphone and the other side of the call were recorded.")
                 }
@@ -261,10 +277,19 @@ private struct MeetingDetailView: View {
                 }
                 Spacer()
                 if let summary {
-                    Button { copy(exportMarkdown(summary)) } label: { Image(systemName: "doc.on.doc") }
-                        .help("Copy as Markdown")
-                    Button { export(exportMarkdown(summary)) } label: { Image(systemName: "square.and.arrow.up") }
-                        .help("Export as Markdown file")
+                    Button { copy(MeetingExporter.markdown(meeting: meeting, summary: summary, transcript: nil)) } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .help("Copy as Markdown")
+                    let tasks = MarkdownBlock.openTasks(in: summary)
+                    if !tasks.isEmpty {
+                        Button { showingReminders = true } label: { Image(systemName: "checklist") }
+                            .help("Add action items to Reminders")
+                            .sheet(isPresented: $showingReminders) {
+                                SendToRemindersView(meeting: meeting, items: tasks)
+                            }
+                    }
+                    exportMenu
                 }
             }
             .buttonStyle(.bordered)
@@ -312,6 +337,7 @@ private struct MeetingDetailView: View {
                 if let transcript, !transcript.isEmpty {
                     HStack {
                         Button("Re-transcribe") { pipeline.transcribe(meeting.id, summarize: false) }
+                            .disabled(meeting.audioDeletedAt != nil)
                             .help("Transcribe the whole recording again with the model chosen in Settings › Model — e.g. a larger one for better accuracy. The summary is kept.")
                         Button { copy(transcript.timestampedText) } label: { Image(systemName: "doc.on.doc") }
                             .help("Copy transcript")
@@ -381,8 +407,24 @@ private struct MeetingDetailView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func exportMarkdown(_ summary: String) -> String {
-        "# \(meeting.title)\n\n_\(meeting.startedAt.formatted(date: .complete, time: .shortened)) · \(Transcript.timestamp(meeting.duration))_\n\n\(summary)\n"
+    private var exportMenu: some View {
+        Menu {
+            Section("Summary") {
+                ForEach(MeetingExporter.Format.allCases) { format in
+                    Button(format.rawValue + "…") { export(format, includeTranscript: false) }
+                }
+            }
+            Section("Summary and transcript") {
+                ForEach(MeetingExporter.Format.allCases) { format in
+                    Button(format.rawValue + "…") { export(format, includeTranscript: true) }
+                }
+            }
+        } label: {
+            Image(systemName: "square.and.arrow.up")
+        }
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Export")
     }
 
     private func copy(_ text: String) {
@@ -390,11 +432,18 @@ private struct MeetingDetailView: View {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    private func export(_ markdown: String) {
+    private func export(_ format: MeetingExporter.Format, includeTranscript: Bool) {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
-        panel.nameFieldStringValue = meeting.title.replacingOccurrences(of: "/", with: "-") + ".md"
+        panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .data]
+        panel.nameFieldStringValue = meeting.title.replacingOccurrences(of: "/", with: "-") + "." + format.fileExtension
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? markdown.write(to: url, atomically: true, encoding: .utf8)
+        do {
+            try MeetingExporter.write(format, meeting: meeting, summary: summary,
+                                      transcript: includeTranscript ? transcript : nil, to: url)
+        } catch {
+            let alert = NSAlert(error: error)
+            alert.messageText = "Couldn't export the meeting"
+            alert.runModal()
+        }
     }
 }

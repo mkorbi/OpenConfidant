@@ -16,36 +16,9 @@ struct MarkdownView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private enum Block {
-        case heading(level: Int, text: String)
-        case bullet(indent: Int, text: String)
-        case task(indent: Int, done: Bool, text: String)
-        case numbered(indent: Int, number: String, text: String)
-        case paragraph(String)
-        case rule
-    }
+    private typealias Block = MarkdownBlock
 
-    private var blocks: [Block] {
-        markdown.components(separatedBy: "\n").compactMap { raw in
-            let indent = raw.prefix { $0 == " " || $0 == "\t" }.count / 2
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty else { return nil }
-            if line == "---" || line == "***" { return .rule }
-            if let match = line.firstMatch(of: #/^(#{1,6})\s+(.*)$/#) {
-                return .heading(level: match.1.count, text: String(match.2))
-            }
-            if let match = line.firstMatch(of: #/^[-*+]\s+\[([ xX])\]\s+(.*)$/#) {
-                return .task(indent: indent, done: match.1 != " ", text: String(match.2))
-            }
-            if let match = line.firstMatch(of: #/^[-*+]\s+(.*)$/#) {
-                return .bullet(indent: indent, text: String(match.1))
-            }
-            if let match = line.firstMatch(of: #/^(\d+)[.)]\s+(.*)$/#) {
-                return .numbered(indent: indent, number: String(match.1), text: String(match.2))
-            }
-            return .paragraph(line)
-        }
-    }
+    private var blocks: [Block] { MarkdownBlock.parse(markdown) }
 
     @ViewBuilder
     private func view(for block: Block) -> some View {
@@ -83,5 +56,53 @@ struct MarkdownView: View {
             return Text(attributed)
         }
         return Text(text)
+    }
+}
+
+/// The block structure of the Markdown summaries use, shared by the view
+/// and the PDF / rich-text export.
+enum MarkdownBlock {
+    case heading(level: Int, text: String)
+    case bullet(indent: Int, text: String)
+    case task(indent: Int, done: Bool, text: String)
+    case numbered(indent: Int, number: String, text: String)
+    case paragraph(String)
+    case rule
+
+    static func parse(_ markdown: String) -> [MarkdownBlock] {
+        markdown.components(separatedBy: "\n").compactMap { raw in
+            let indent = raw.prefix { $0 == " " || $0 == "\t" }.count / 2
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { return nil }
+            if line == "---" || line == "***" { return .rule }
+            if let match = line.firstMatch(of: #/^(#{1,6})\s+(.*)$/#) {
+                return .heading(level: match.1.count, text: String(match.2))
+            }
+            if let match = line.firstMatch(of: #/^[-*+]\s+\[([ xX])\]\s+(.*)$/#) {
+                return .task(indent: indent, done: match.1 != " ", text: String(match.2))
+            }
+            if let match = line.firstMatch(of: #/^[-*+]\s+(.*)$/#) {
+                return .bullet(indent: indent, text: String(match.1))
+            }
+            if let match = line.firstMatch(of: #/^(\d+)[.)]\s+(.*)$/#) {
+                return .numbered(indent: indent, number: String(match.1), text: String(match.2))
+            }
+            return .paragraph(line)
+        }
+    }
+
+    /// Open task-list items (`- [ ] …`), e.g. a summary's action items.
+    static func openTasks(in markdown: String) -> [String] {
+        parse(markdown).compactMap {
+            if case .task(_, false, let text) = $0 { return text }
+            return nil
+        }
+    }
+
+    /// Inline Markdown (`**bold**`, `_italic_`, `` `code` ``) as plain text.
+    static func plainText(_ inline: String) -> String {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        guard let attributed = try? AttributedString(markdown: inline, options: options) else { return inline }
+        return String(attributed.characters)
     }
 }

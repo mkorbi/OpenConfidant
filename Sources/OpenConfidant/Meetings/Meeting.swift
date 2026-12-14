@@ -34,6 +34,10 @@ struct Meeting: Codable, Identifiable, Hashable {
     /// e.g. "Claude · claude-opus-5-5" — who wrote the current summary.
     var summaryGeneratedBy: String?
     var summaryGeneratedAt: Date?
+    /// Action items already added to Reminders (so they aren't added twice).
+    var remindersAdded: [String]?
+    /// When the audio files were deleted to save space (transcript and summary stay).
+    var audioDeletedAt: Date?
 
     init(startedAt: Date) {
         id = UUID()

@@ -42,6 +42,14 @@ struct GeneralSettingsView: View {
             Section {
                 Toggle("Also record the other side of calls (system audio)", isOn: $prefs.captureSystemAudio)
                 Toggle("Remind me to ask for consent when a meeting starts", isOn: $prefs.remindConsentAtMeetingStart)
+                Picker("Delete meeting recordings after", selection: $prefs.deleteMeetingAudioAfterDays) {
+                    Text("Never").tag(0)
+                    Text("1 week").tag(7)
+                    Text("30 days").tag(30)
+                    Text("90 days").tag(90)
+                    Text("1 year").tag(365)
+                }
+                .help("Only the audio is deleted, once the meeting is transcribed. Transcripts and summaries are kept.")
             } header: {
                 Text("Meetings")
             } footer: {

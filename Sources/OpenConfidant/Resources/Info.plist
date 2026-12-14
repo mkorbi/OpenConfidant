@@ -34,6 +34,10 @@
 	<!-- TCC usage strings (shown in the macOS permission prompts). -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>OpenConfidant records from your selected microphone to transcribe speech to text on-device.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>OpenConfidant adds a meeting's action items to Reminders when you ask it to.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>OpenConfidant adds a meeting's action items to Reminders when you ask it to.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>OpenConfidant records the other side of your calls during meetings so they can be transcribed and summarised on this Mac.</string>
 	<key>NSAppleEventsUsageDescription</key>
