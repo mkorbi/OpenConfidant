@@ -6,6 +6,7 @@ struct MenuBarView: View {
     @Environment(Preferences.self) private var preferences
     @Environment(RecordingController.self) private var controller
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -170,7 +171,9 @@ struct MenuBarView: View {
 
     private var footer: some View {
         HStack {
-            SettingsLink {
+            Button {
+                SettingsWindow.open(with: openSettings)
+            } label: {
                 Label("Settings…", systemImage: "gearshape")
             }
             Spacer()
